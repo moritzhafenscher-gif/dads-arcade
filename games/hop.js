@@ -101,6 +101,23 @@ Arcade.register({
       { name: 'JUNGLE RIVER', tint: 'rgba(0,120,60,0.20)', rows: 'wwwwwgwwgaa', lanes: [[12, 'car', 34, 3, 16, dozer], [11, 'car', -30, 2, 26, snake], [9, 'log', 30, 3, 56, 'croc'], [8, 'log', -36, 3, 48], [6, 'log', 28, 3, 64, 'croc'], [5, 'pad', -32, 5, 30], [4, 'log', 38, 3, 48], [3, 'log', -28, 3, 56, 'croc'], [2, 'log', 32, 3, 72]] },
       { name: 'FIRE NIGHT', night: true, tint: 'rgba(255,40,0,0.18)', rows: 'wwwgraagraa', lanes: [[12, 'car', -40, 3, 16, sedanP], [11, 'car', 48, 2, 16, racer], [9, 'train'], [8, 'truck', 34, 2, 32, truck], [7, 'car', -50, 3, 16, sedanY], [5, 'train'], [4, 'log', 34, 3, 48, 'croc'], [3, 'pad', -38, 5, 30], [2, 'log', 36, 3, 56]] },
     ];
+    // Routes of a different shape. b = river crossed on bridges, h = hedges and rocks in the way.
+    // [row, 'plank', mask]: 13 columns, # plank, r rotten plank that sinks now and then, . water. [row, 'rock', mask]: # blocks.
+    const SHAPES = [
+      { name: 'BRIDGES', note: 'NUR AUF DEN BRETTERN!', rows: 'bbbbbgaaaaa', lanes: [[12, 'car', -30, 3, 16, sedanY], [11, 'car', 26, 3, 16, dozer], [10, 'car', -40, 2, 16, sedanP], [9, 'car', 52, 2, 16, racer], [8, 'truck', -26, 2, 32, truck],
+        [6, 'plank', '.#.....#...#.'], [5, 'plank', '.#r##..###.#.'], [4, 'plank', '....#..#...##'], [3, 'plank', '.####..#r##.#'], [2, 'plank', '##..##.##..##']] },
+      { name: 'HEDGE MAZE', note: 'FINDE DIE LUECKEN', rows: 'hahahahahag', lanes: [[11, 'car', -28, 2, 16, sedanY], [9, 'car', 30, 2, 16, dozer], [7, 'car', -34, 2, 16, sedanP], [5, 'car', 38, 2, 16, racer], [3, 'car', -30, 2, 16, sedanY],
+        [10, 'rock', '##.#######.##'], [8, 'rock', '######.#####.'], [6, 'rock', '.########.###'], [4, 'rock', '#####.###.###'], [2, 'rock', '..##..#..##..']] },
+      { name: 'TOPSY TURVY', note: 'ERST DER FLUSS!', rows: 'aaaagwwwwww', lanes: [[12, 'log', 24, 3, 64], [11, 'pad', -30, 4, 30], [10, 'log', 32, 3, 48], [9, 'log', -26, 3, 56], [8, 'pad', 28, 5, 30], [7, 'log', -34, 3, 64, 'croc'],
+        [5, 'car', 36, 3, 16, sedanY], [4, 'truck', -28, 2, 32, truck], [3, 'car', 58, 2, 16, racer], [2, 'car', -40, 3, 16, sedanP]] },
+      { name: 'ISLANDS', note: 'VON INSEL ZU INSEL', rows: 'bwbwbwbwbwg', lanes: [[11, 'log', 26, 3, 56], [9, 'log', -28, 3, 56], [7, 'pad', 30, 5, 30], [5, 'log', -32, 3, 48], [3, 'log', 28, 3, 56],
+        [10, 'plank', '.###...###..#'], [8, 'plank', '##...###...##'], [6, 'plank', '..###...###..'], [4, 'plank', '###...###..##'], [2, 'plank', '##..##.##..##']] },
+      { name: 'ROCKFALL', note: 'ACHTUNG, STEINSCHLAG!', hail: true, rows: 'gghggghgghg', lanes: [[11, 'rock', '##...##...###'], [8, 'rock', '...###...###.'], [4, 'rock', '.##...#...##.']] },
+      { name: 'WORM HUNT', note: 'ERST DEN WURM HOLEN', worm: 8, rows: 'wwwgaagaaaa', lanes: [[12, 'car', -30, 3, 16, sedanP], [11, 'car', 34, 3, 16, dozer], [10, 'car', -46, 2, 16, sedanY], [9, 'car', 56, 2, 16, racer], [7, 'truck', -28, 2, 32, truck], [6, 'car', 40, 3, 16, sedanP], [4, 'log', 28, 3, 56], [3, 'pad', -32, 5, 30], [2, 'log', 30, 3, 64]] },
+    ];
+    // classic and new routes take turns; "tune" keeps every route's own music
+    { const classic = ROUTES.splice(0); classic.forEach((r, i) => { r.tune = i; ROUTES.push(r); if (SHAPES[i]) { SHAPES[i].tune = 12 + i; ROUTES.push(SHAPES[i]); } }); }
+    const col = (x) => Math.max(0, Math.min(12, Math.round((x - 16) / 16))), colX = (c) => 16 + c * 16;
     let off = 0;
     // static backgrounds, one per route, drawn once
     const bgs = ROUTES.map(route => {
@@ -118,8 +135,8 @@ Arcade.register({
       });
       [...route.rows].forEach((kind, i, all) => {
         const row = i + 2, y0 = row * T;
-        if (kind === 'w') { g.fillStyle = '#081a5a'; g.fillRect(0, y0, W, T); }
-        else if (kind === 'g') { // grass with flowers
+        if (kind === 'w' || kind === 'b') { g.fillStyle = '#081a5a'; g.fillRect(0, y0, W, T); }
+        else if (kind === 'g' || kind === 'h') { // grass with flowers
           g.fillStyle = '#2a8a2a'; g.fillRect(0, y0, W, T);
           for (let y = 0; y < T; y++) for (let x = (y % 2); x < W; x += 2) if (rnd() < 0.35) { g.fillStyle = '#1f6e22'; g.fillRect(x, y0 + y, 1, 1); }
           g.fillStyle = '#5ad84a'; for (let x = 3 + row; x < W; x += 11) { g.fillRect(x, y0 + 4 + (x % 5), 1, 3); g.fillRect(x + 1, y0 + 5 + (x % 5), 1, 2); }
@@ -144,6 +161,10 @@ Arcade.register({
         g.fillStyle = '#9a9aa8'; g.fillRect(x + ox - 8, 13 * T + y, 15, 1); g.fillRect(x + ox - 8, 13 * T + y, 1, 7);
         g.fillStyle = '#4a4a56'; g.fillRect(x + ox + 7, 13 * T + y, 1, 8); g.fillRect(x + ox - 8, 13 * T + y + 7, 16, 1);
       }
+      for (const [r, kind, mask] of route.lanes) if (kind === 'rock') for (let c = 0; c < 13; c++) if (mask[c] === '#') { // bushes with a rock in them
+        const x = colX(c), y = r * T + 8;
+        api.disc(g, x, y, 8, '#08300e'); api.disc(g, x, y - 1, 7, '#1c7a2a'); api.disc(g, x - 3, y - 3, 3, '#3cb84a'); api.disc(g, x + 2, y + 2, 4, '#7a7a88'); api.disc(g, x + 1, y + 1, 2, '#b8b8c8');
+      }
       if (route.night) { g.fillStyle = 'rgba(10,0,70,0.38)'; g.fillRect(0, 2 * T, W, 12 * T); g.fillStyle = '#fff2c0'; api.disc(g, 208, 7, 5, '#fff2c0'); api.disc(g, 206, 6, 4, '#000'); }
       if (route.tint) { g.fillStyle = route.tint; g.fillRect(0, T, W, 13 * T); }
       return bg;
@@ -151,6 +172,10 @@ Arcade.register({
     let route;
 
     const lanes = [];
+    let stones = [], stoneT = 0, worm = null, hasWorm = false;
+    const newWorm = () => { worm = route.worm ? { r: route.worm, x: colX(api.pick([0, 1, 2, 10, 11, 12])) } : null; hasWorm = false; };
+    // rotten planks: 0 fine, 1 flashing, 2 gone
+    const rot = (c) => { const t = (clock + c * 0.9) % 6; return t < 4 ? 0 : t < 5 ? 1 : 2; };
     let level = 1, score = 0, lives = 4, best = api.best;
     let nests, px, row, hop, face, timer, dead, deadT, deadWater, maxRow, holdT, msg, msgT, bug, bugT, extraGiven;
 
@@ -159,14 +184,15 @@ Arcade.register({
       route = ROUTES[(level - 1 + off) % ROUTES.length];
       lanes.length = 0;
       for (const [r, kind, speed, count, len, spr] of route.lanes) {
+        if (kind === 'plank' || kind === 'rock') { lanes[r] = { kind, speed: 0, mask: speed, items: [] }; continue; }
         if (kind === 'train') { lanes[r] = { kind, speed: 250 * sp, items: [{ x: -999, len: 176 }], wait: r === 8 ? 4 : 6.5 }; continue; }
         const items = [];
         for (let i = 0; i < count; i++) items.push({ x: i * (P / count) + (r * 37) % 50, len, sink: kind === 'pad' && i === 0, ph: i, croc: spr === 'croc' && i === 0 });
         lanes[r] = { kind, speed: speed * sp, items, spr: spr === 'croc' ? null : spr };
       }
     }
-    function respawn() { px = 112; row = 13; hop = null; face = 0; timer = 30; dead = false; maxRow = 13; holdT = 0; }
-    function newLevel() { nests = [0, 0, 0, 0]; buildLanes(); respawn(); }
+    function respawn() { stones = []; stoneT = 1.5; hasWorm = false; px = 112; row = 13; hop = null; face = 0; timer = 30; dead = false; maxRow = 13; holdT = 0; }
+    function newLevel() { nests = [0, 0, 0, 0]; buildLanes(); newWorm(); respawn(); }
     newLevel(); msg = 'GO!'; msgT = 1.2; bug = -1; bugT = 4; extraGiven = false;
 
     function sinkState(it, t) { // 0 up, 1 sinking (flash), 2 under
@@ -194,9 +220,9 @@ Arcade.register({
 
     return {
       get score() { return score; },
-      get theme() { return (level - 1 + off) % ROUTES.length; },
-      start(n) { off = n - 1; newLevel(); },
-      get dbg() { return { lanes, row, px, nests, dead, route, put(r, x) { row = r; px = x; hop = null; dead = false; }, goto(n) { level = n; newLevel(); } }; },
+      get theme() { return route.tune; },
+      start(n) { off = n - 1; newLevel(); if (route.note) { msg = route.note; msgT = 2.5; } },
+      get dbg() { return { lanes, row, px, nests, dead, route, stones, worm, rows: route.rows, put(r, x) { row = r; px = x; hop = null; dead = false; }, goto(n) { level = n; newLevel(); } }; },
       update(dt) {
         clock += dt;
         if (msgT > 0) msgT -= dt;
@@ -219,6 +245,16 @@ Arcade.register({
         }
         bugT -= dt; if (bugT <= 0) { bug = bug < 0 ? api.irnd(0, 3) : -1; if (nests[bug] === 1) bug = -1; bugT = bug < 0 ? api.rnd(3, 6) : 4; }
 
+        if (route.hail && !dead) { // stones fall where their shadows are
+          stoneT -= dt;
+          if (stoneT <= 0) {
+            stoneT = Math.max(0.28, 0.6 - level * 0.04);
+            const near = Math.random() < 0.4, r = near ? api.clamp(row - api.irnd(0, 2), 2, 12) : api.irnd(2, 12), c = near ? col(px + api.irnd(-1, 1) * 16) : api.irnd(0, 12);
+            if (!(lanes[r] && lanes[r].mask[c] === '#')) stones.push({ r, x: colX(c), t: 1.2 });
+          }
+          for (const s of stones) { const was = s.t; s.t -= dt; if (was > 0 && s.t <= 0) { api.sfx.thud(); api.fx.hit(s.x, s.r * T + 8, ['#b8b8c8', '#7a7a88'], { n: 8, noPop: true }); if (!hop && row === s.r && Math.abs(px - s.x) < 10) die(); } }
+          for (let i = stones.length - 1; i >= 0; i--) if (stones[i].t < -0.3) stones.splice(i, 1);
+        }
         if (dead) {
           deadT -= dt;
           if (deadT <= 0) { lives--; if (lives <= 0) { api.over(score); return; } respawn(); }
@@ -234,8 +270,13 @@ Arcade.register({
           const fresh = I.pressed.up || I.pressed.down || I.pressed.left || I.pressed.right;
           if (want) { holdT -= dt; if (fresh || holdT <= 0) { dx = want[0]; dy = want[1]; face = want[2]; holdT = 0.22; } } else holdT = 0;
           if (dx || dy) {
-            const nr = Math.min(13, Math.max(1, row + dy)), nx = Math.min(W - 8, Math.max(8, px + dx * T));
-            if (nr !== row || nx !== px) { hop = { x0: px, r0: row, x1: nx, r1: nr, t: 0 }; api.sfx.hop(); }
+            const nr = Math.min(13, Math.max(1, row + dy));
+            let nx = Math.min(W - 8, Math.max(8, px + dx * T));
+            const to = lanes[nr];
+            if (to && (to.kind === 'rock' || to.kind === 'plank')) nx = colX(col(nx));
+            if (to && to.kind === 'rock' && to.mask[col(nx)] === '#') { if (fresh) api.sfx.tick(); } // a bush is in the way
+            else if (nr === 1 && route.worm && !hasWorm) { msg = 'ERST DEN WURM HOLEN'; msgT = 1.2; }
+            else if (nr !== row || nx !== px) { hop = { x0: px, r0: row, x1: nx, r1: nr, t: 0 }; api.sfx.hop(); }
           }
         }
         if (hop) {
@@ -243,11 +284,13 @@ Arcade.register({
           if (lanes[hop.r0] && (lanes[hop.r0].kind === 'log' || lanes[hop.r0].kind === 'pad')) { hop.x0 += lanes[hop.r0].speed * dt; hop.x1 += lanes[hop.r0].speed * dt; }
           if (hop.t >= 1) {
             px = hop.x1; row = hop.r1; hop = null;
+            if (lanes[row] && (lanes[row].kind === 'plank' || lanes[row].kind === 'rock')) px = colX(col(px));
             if (row < maxRow) { addScore(10); maxRow = row; }
+            if (worm && !hasWorm && row === worm.r && Math.abs(px - worm.x) < 10) { hasWorm = true; addScore(100); api.sfx.coin(); msg = 'WURM!  AB INS NEST'; msgT = 1.2; }
             if (row === 1) {
               const i = NX.findIndex(c => Math.abs(c - px) <= 16);
               if (i < 0 || nests[i]) { die(); return; }
-              nests[i] = 1; addScore(50 + Math.floor(timer * 2) * 10);
+              nests[i] = 1; addScore(50 + Math.floor(timer * 2) * 10); newWorm();
               if (bug === i) { addScore(200); bug = -1; msg = 'BUG +200'; msgT = 1; }
               api.sfx.chirp(); api.sfx.coin(); api.fx.hit(NX[i], 26, ['#ffd23b', '#6bff9a'], { big: true });
               if (nests.every(n => n)) { addScore(1000); level++; api.sfx.win(); newLevel(); msg = 'LEVEL ' + level + '  ' + route.name; msgT = 2.5; }
@@ -259,7 +302,10 @@ Arcade.register({
         }
         // standing checks
         const ln = lanes[row];
-        if (ln && ln.kind !== 'log' && ln.kind !== 'pad') {
+        if (ln && ln.kind === 'plank') {
+          const c = col(px), ch = ln.mask[c];
+          if (ch === '.' || (ch === 'r' && rot(c) === 2)) { die(true); return; }
+        } else if (ln && ln.kind !== 'log' && ln.kind !== 'pad') {
           for (const it of ln.items) if (px + 5 > it.x && px - 5 < it.x + it.len) { die(); return; }
         } else if (ln) {
           const p = platformAt(row, px);
@@ -271,9 +317,10 @@ Arcade.register({
       draw(ctx) {
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(bgs[(level - 1 + off) % ROUTES.length], 0, 0);
+        const wet = (r) => route.rows[r - 2] === 'w' || route.rows[r - 2] === 'b';
         // twinkling water ripples
         const wo = Math.floor(clock * 10);
-        for (let r = 2; r <= 12; r++) if (route.rows[r - 2] === 'w') for (let x = (r * 29 + wo) % 32 - 32; x < W; x += 32) {
+        for (let r = 2; r <= 12; r++) if (wet(r)) for (let x = (r * 29 + wo) % 32 - 32; x < W; x += 32) {
           ctx.fillStyle = '#1e40b0'; ctx.fillRect(x, r * T + 4, 3, 1); ctx.fillRect(x + 3, r * T + 3, 2, 1);
           ctx.fillStyle = '#3a64d8'; ctx.fillRect(x + 14, r * T + 11, 2, 1); ctx.fillRect(x + 16, r * T + 10, 3, 1);
         }
@@ -285,6 +332,13 @@ Arcade.register({
         // lanes
         for (const r in lanes) {
           const ln = lanes[r], y = r * T;
+          if (ln.kind === 'plank') for (let c = 0; c < 13; c++) {
+            const ch = ln.mask[c]; if (ch === '.') continue;
+            const st = ch === 'r' ? rot(c) : 0, x = colX(c) - 8;
+            if (st === 2 || (st === 1 && Math.floor(clock * 8) % 2)) continue;
+            api.box(ctx, x, y + 1, 16, 14, ch === 'r' ? '#6a5a2a' : '#8a5222', ch === 'r' ? '#a89a5a' : '#c08440', '#3a1e08', '#1a0a02');
+            ctx.fillStyle = '#3a1e08'; ctx.fillRect(x + 2, y + 5, 12, 1); ctx.fillRect(x + 2, y + 10, 12, 1); ctx.fillStyle = '#d8d8e0'; ctx.fillRect(x + 2, y + 3, 1, 1); ctx.fillRect(x + 13, y + 3, 1, 1);
+          }
           for (const it of ln.items) {
             const x = Math.round(it.x);
             if (ln.kind === 'train') {
@@ -307,6 +361,12 @@ Arcade.register({
             }
           }
         }
+        if (worm && !hasWorm) { const wx = worm.x - 6, wy = worm.r * T + 7; for (let i = 0; i < 6; i++) { api.disc(ctx, wx + i * 2.4, wy + Math.round(Math.sin(clock * 8 + i)) , 2, i === 5 ? '#ff9ab8' : '#ff6a8a'); } if (Math.floor(clock * 3) % 2) api.text(ctx, '▼', worm.x, wy - 14, '#ffe24a', 8, 'center'); }
+        for (const s of stones) { // shadow first, then the stone
+          const y = s.r * T + 8;
+          if (s.t > 0) { const k = 1 - s.t / 1.2; ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.arc(s.x, y, 2 + k * 6, 0, 7); ctx.fill(); if (Math.floor(clock * 8) % 2) { ctx.fillStyle = '#ff3b3b'; ctx.fillRect(s.x - 1, y - 1, 3, 3); } if (s.t < 0.25) api.disc(ctx, s.x, y - s.t * 160, 6, '#9a9aa8'); }
+          else { api.disc(ctx, s.x, y, 7, '#2a2a34'); api.disc(ctx, s.x, y - 1, 6, '#9a9aa8'); api.disc(ctx, s.x - 2, y - 3, 2, '#d8d8e8'); }
+        }
         // player
         let x = px, y = row * T, sp = chickA;
         if (hop) { x = hop.x0 + (hop.x1 - hop.x0) * hop.t; y = (hop.r0 + (hop.r1 - hop.r0) * hop.t) * T; sp = chickB; }
@@ -316,6 +376,7 @@ Arcade.register({
         } else {
           ctx.save(); ctx.translate(Math.round(x), Math.round(y + 8)); ctx.rotate(face * Math.PI / 2);
           api.spr(ctx, sp, -6, -6); ctx.restore();
+          if (hasWorm) { ctx.fillStyle = '#ff6a8a'; ctx.fillRect(Math.round(x) - 5, Math.round(y) + 11, 10, 2); }
         }
         // HUD
         ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, T); ctx.fillRect(0, 14 * T, W, T);

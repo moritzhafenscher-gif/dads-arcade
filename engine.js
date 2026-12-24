@@ -341,7 +341,7 @@
   // games with several maps let you pick one, so nobody has to clear level 1 to see the rest
   const numbered = (word, n) => Array.from({ length: n }, (_, k) => word + ' ' + (k + 1));
   const MAPS = {
-    hop: ['Stadt', 'Breiter Fluss', 'Bahnhof', 'Nachtautobahn', 'Winter', 'Sumpf', 'Wueste', 'Stossverkehr', 'Seerosensee', 'Grosser Bahnhof', 'Dschungel', 'Feuernacht'],
+    hop: ['Stadt', 'Bruecken', 'Breiter Fluss', 'Hecken Irrweg', 'Bahnhof', 'Verkehrte Welt', 'Nachtautobahn', 'Inselmeer', 'Winter', 'Steinschlag', 'Sumpf', 'Wurmjagd', 'Wueste', 'Stossverkehr', 'Seerosensee', 'Grosser Bahnhof', 'Dschungel', 'Feuernacht'],
     girder: ['Baustelle', 'Pyramide', 'Schiefe Balken', 'Aufzuege', 'Foerderband', 'Zwei Tuerme', 'Funkenturm', 'Sanduhr', 'Zickzack', 'Treppe', 'Doppelband', 'Inseln', 'Funkengasse', 'Seilbahn', 'Lange Leitern', 'Roboterthron', 'Wilde Schraege', 'Roboterhoehle'],
     swarm: ['Bogen', 'Pfeil', 'Fluegel', 'Welle', 'Trichter', 'Ringe', 'Schaukel', 'Krone'],
     tower: ['Bambushain', 'Sonnentempel', 'Schneepass', 'Kristallhoehle', 'Drachenpalast', 'Kirschgarten', 'Vulkan', 'Mondbruecke', 'Donnergipfel', 'Himmelsthron'],
