@@ -109,7 +109,26 @@ Arcade.register({
       if (c.i === 2) { const a = [m[0] + md[0] * 2, m[1] + md[1] * 2]; return [a[0] * 2 - Math.round(cats[0].x), a[1] * 2 - Math.round(cats[0].y)]; }
       return Math.hypot(m[0] - c.x, m[1] - c.y) > 8 ? m : c.corner;
     }
+    // eyes take the shortest way home: steps from every tile to the house door (worked out once per maze)
+    let homeMap = null, homeSteps = {};
+    function stepsHome(x, y) {
+      if (homeMap !== MAP) {
+        homeMap = MAP; homeSteps = {}; const hx0 = 13 + hx, hy0 = 8 + hy, list = [[hx0, hy0]]; homeSteps[hx0 + ',' + hy0] = 0;
+        for (let i = 0; i < list.length; i++) {
+          const [px, py] = list[i];
+          for (const d of Object.values(DIRS)) { if (!open(px, py, d)) continue; const nx = (px + d[0] + COLS) % COLS, ny = py + d[1], k = nx + ',' + ny; if (!(k in homeSteps)) { homeSteps[k] = homeSteps[px + ',' + py] + 1; list.push([nx, ny]); } }
+        }
+      }
+      const s = homeSteps[((x + COLS) % COLS) + ',' + y];
+      return s === undefined ? 1e6 : s;
+    }
     function chooseCat(c) {
+      if (c.st === 'eyes') {
+        if (stepsHome(c.x, c.y) === 0 && c.x === 13 + hx) { c.dir = [0, 0]; return; } // at the door
+        let best = 1e9;
+        for (const d of Object.values(DIRS)) if (open(c.x, c.y, d)) { const s = stepsHome(c.x + d[0], c.y + d[1]); if (s < best) { best = s; c.dir = d; } }
+        return;
+      }
       const opts = Object.values(DIRS).filter(d => !(d[0] === -c.dir[0] && d[1] === -c.dir[1]) && open(c.x, c.y, d));
       if (!opts.length) { c.dir = [-c.dir[0], -c.dir[1]]; return; }
       if (c.fr && c.st === 'active') { c.dir = api.pick(opts); return; }

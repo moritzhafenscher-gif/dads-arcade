@@ -2,7 +2,7 @@
 Arcade.register({
   id: 'swarm', title: 'Star Swarm', w: 224, h: 288,
   controls: { pad: 'horiz', a: 'FIRE', hint: 'Move left/right, hold FIRE' },
-  help: 'Shoot the aliens as they fly in and line up. Divers are worth double or more. The big violet commanders take two hits.',
+  help: 'Shoot the aliens as they fly in and line up. Divers are worth double or more. The big violet commanders take two hits. Catch the capsules: T triple shot, R rapid fire, S shield.',
   previewFrames: 400,
   create(api) {
     const W = 224, H = 288, PY = 262;
@@ -42,6 +42,66 @@ Arcade.register({
     const CAPS = { T: ['#ff6ba8', 'DREIFACH!'], R: ['#ffd23b', 'TURBO!'], S: ['#3bc8ff', 'SCHUTZSCHILD!'] };
     function take(k) { api.sfx.power(); api.fx.shout(CAPS[k][1], CAPS[k][0]); if (k === 'T') tripleT = 10; else if (k === 'R') rapidT = 10; else shield = true; }
 
+    // six missions of a different kind. foes with st 'free' move as the mission says.
+    const rock = (x, y, r, o) => Object.assign({ kind: 'drone', st: 'free', x, y, hp: r > 7 ? 3 : 1, rock: r, rx: r, ry: r, a: 0, pts: r > 7 ? 120 : 60 }, o);
+    const tunnelAt = (y) => { const t = st.t - y / 90; return W / 2 + Math.min(1, Math.max(0, t / 3)) * (Math.sin(t * 0.7) * 56 + Math.sin(t * 1.9) * 12); }; // starts straight
+    const SPECIALS = [
+      { name: 'MOTHERSHIP', note: 'DAS MUTTERSCHIFF!',
+        init() { st.boss = { kind: 'boss', st: 'free', big: true, x: W / 2, y: -30, hp: 45, max: 45, rx: 30, ry: 18, sw: 65, sh: 45, a: 0, pts: 2000 }; foes.push(st.boss); st.fire = 2.5; st.launch = 4; },
+        step(dt) {
+          const b = st.boss; if (b.dead) { for (const e of foes) if (e.st !== 'dive') e.dead = true; return; }
+          b.x = W / 2 + Math.sin(st.t * 0.6) * 72; b.y = Math.min(66, -30 + st.t * 55) + Math.sin(st.t * 1.7) * 6;
+          if ((st.fire -= dt) <= 0 && ship.alive) { st.fire = b.hp > 18 ? 1.5 : 1.0; for (const side of [-22, 22]) for (const vx of [-30, 30]) ebul.push({ x: b.x + side, y: b.y + 14, vx, vy: 120 }); api.sfx.tone(200, 0.1, 'square', 0.1); }
+          if ((st.launch -= dt) <= 0) { st.launch = 4.5; for (const side of [-1, 1]) { const e = { kind: 'wasp', hp: 1, x: b.x + side * 26, y: b.y, col: 0, row: 0, once: true }; foes.push(e); startDive(e); } }
+        } },
+      { name: 'METEOR STORM', note: 'BRICH DIE BROCKEN!',
+        init() { st.spawn = 0.8; st.len = 24; },
+        busy: () => st.t < st.len,
+        step(dt) {
+          if ((st.spawn -= dt) <= 0 && st.t < st.len) { st.spawn = Math.max(0.3, 0.75 - st.t * 0.015); const r = Math.random() < 0.3 ? 11 : 6; foes.push(rock(api.rnd(14, W - 14), -12, r, { vx: api.rnd(-22, 22), vy: api.rnd(55, 95) })); }
+          for (const e of foes) { e.x += e.vx * dt; e.y += e.vy * dt; e.a += dt * 2; if (e.x < e.rx || e.x > W - e.rx) e.vx = -e.vx; if (e.y > H + 14) e.dead = true; }
+        },
+        onDie(e) { if (e.rock > 7) for (const d of [-1, 1]) foes.push(rock(e.x + d * 7, e.y, 6, { vx: d * 45, vy: e.vy * 0.8 })); } },
+      { name: 'CROSSFIRE', note: 'ANGRIFF VON DEN SEITEN!',
+        init() { for (let g = 0; g < 8; g++) for (let i = 0; i < 6; i++) { const d = g % 2 ? 1 : -1; spawnQ.push({ t: 1 + g * 2.1 + i * 0.28, e: { kind: g % 4 === 3 ? 'boss' : g % 2 ? 'wasp' : 'drone', hp: g % 4 === 3 ? 2 : 1, st: 'free', x: d > 0 ? -12 : W + 12, y: 40 + (g % 4) * 34, y0: 40 + (g % 4) * 34, d, a: d > 0 ? 0 : Math.PI } }); } },
+        step(dt) {
+          for (const e of foes) {
+            e.x += e.d * (52 + stage * 3) * dt; e.y = e.y0 + Math.sin(e.x / 22) * 10;
+            if (ship.alive && Math.random() < dt * 0.22 && e.x > 10 && e.x < W - 10) ebul.push({ x: e.x, y: e.y + 4, vx: api.clamp((ship.x - e.x) * 0.4, -45, 45), vy: 120 });
+            if ((e.d > 0 && e.x > W + 14) || (e.d < 0 && e.x < -14)) e.dead = true;
+          }
+        } },
+      { name: 'SPACE WORM', note: 'TRIFF DEN WELTRAUMWURM!',
+        init() { for (let i = 0; i < 22; i++) foes.push({ kind: i === 0 ? 'boss' : i % 2 ? 'wasp' : 'drone', st: 'free', i, hp: i === 0 ? 8 : 1, x: -20, y: -20, a: 0, pts: i === 0 ? 1000 : 100 }); st.s = 0; },
+        step(dt) {
+          st.s += dt * (1 + (22 - foes.length) * 0.035);
+          for (const e of foes) {
+            const u = st.s - e.i * 0.11, was = [e.x, e.y];
+            e.x = W / 2 + Math.sin(u * 0.9) * 96; e.y = u < 1.2 ? -16 + u * 70 : 68 + (1 - Math.cos((u - 1.2) * 0.62)) * 100 + Math.sin(u * 2.3) * 14;
+            if (u < 0) { e.x = -30; e.y = -30; }
+            e.a = Math.atan2(e.y - was[1], e.x - was[0]);
+            if (ship.alive && e.y > 20 && e.y < 170 && Math.random() < dt * 0.06) ebul.push({ x: e.x, y: e.y + 4, vx: 0, vy: 115 });
+          }
+        } },
+      { name: 'MINEFIELD', note: 'MINEN PLATZEN IN SPLITTER!',
+        init() { for (let r = 0; r < 6; r++) for (let c = 0; c < 6; c++) if ((c + r) % 5 !== 2) foes.push(rock(24 + c * 35 + (r % 2) * 9, -20 - r * 46, 6, { mine: true, pts: 80, c })); },
+        step(dt) { for (const e of foes) { e.y += (24 + stage) * dt; e.x += Math.sin(clock * 1.5 + e.c) * 9 * dt; if (e.y > H + 10) e.dead = true; } },
+        onDie(e) { for (let i = 0; i < 5; i++) { const a = Math.PI * (0.1 + i * 0.2); ebul.push({ x: e.x, y: e.y, vx: Math.cos(a) * 70, vy: Math.sin(a) * 70 }); } } },
+      { name: 'ROCK TUNNEL', note: 'NICHT AN DIE FELSEN!',
+        init() { st.len = 26; st.spawn = 3; },
+        busy: () => st.t < st.len,
+        step(dt) {
+          if ((st.spawn -= dt) <= 0 && st.t < st.len - 3) { st.spawn = 0.9; foes.push({ kind: 'drone', st: 'free', hp: 1, x: tunnelAt(-10), y: -10, o: api.rnd(-24, 24), a: Math.PI / 2 }); }
+          for (const e of foes) { e.y += 62 * dt; e.x = tunnelAt(e.y) + e.o; if (e.y > H + 10) e.dead = true; }
+          st.pts = (st.pts || 0) + dt; if (st.pts > 1) { st.pts -= 1; addScore(50); }
+          if (ship.alive && st.t > 2.5 && Math.abs(ship.x - tunnelAt(PY)) > st.width() - 5) killShip();
+        },
+      },
+    ];
+    // formations and missions take turns; "tune" keeps every formation's own music
+    const LIST = [];
+    for (let i = 0; i < 8; i++) { LIST.push({ form: i, tune: i }); if (SPECIALS[i]) LIST.push(Object.assign(SPECIALS[i], { form: -1, tune: 8 + i })); }
+    let mission = LIST[0], st = {};
     let off = 0;
     function slotPos(e) {
       const breathe = 1 + 0.07 * Math.sin(clock * 1.6);
@@ -49,8 +109,8 @@ Arcade.register({
       if (form === 1) return { x, y: 40 + e.row * 12 + (4.5 - Math.abs(c)) * 7 }; // arrowhead
       if (form === 2) return { x: W / 2 + (c * 15 + Math.sign(c) * 13) + Math.sin(sway * 1.6) * 13, y: y + (e.col % 2) * 8 }; // two zig-zag wings
       if (form === 3) return { x, y: y + 6 + Math.sin(e.col * 0.8 + clock * 2.4) * 8 }; // rolling wave
-      if (form === 4) return { x: W / 2 + c * (7 + e.row * 2.6) * breathe + Math.sin(sway) * 14, y }; // funnel
-      if (form === 5) { const a = (e.col / 10) * Math.PI * 2 + clock * 0.5 * (e.row % 2 ? 1 : -1), rr = 26 + e.row * 14; return { x: W / 2 + Math.cos(a) * rr, y: 96 + Math.sin(a) * rr * 0.55 }; } // turning rings
+      if (form === 4) return { x: W / 2 + c * (9.5 + e.row * 2.2) * breathe + Math.sin(sway) * 10, y }; // funnel
+      if (form === 5) { const a = (e.col / 10) * Math.PI * 2 + clock * 0.5 * (e.row % 2 ? 1 : -1), rr = 24 + e.row * 17; return { x: W / 2 + Math.cos(a) * rr, y: 100 + Math.sin(a) * rr * 0.66 }; } // turning rings
       if (form === 6) return { x: x + Math.sin(clock * 1.8 + e.row) * 14, y: y + 4 }; // swaying rows
       if (form === 7) return { x, y: y + (Math.abs(c) < 2.5 ? 20 : 0) + Math.sin(clock * 3 + Math.abs(c)) * 3 }; // crown
       return { x, y: y + Math.abs(c) * 3.5 }; // arc
@@ -58,8 +118,10 @@ Arcade.register({
     function newStage() {
       stage++; foes = []; spawnQ = []; shots = []; ebul = []; divT = 1.5;
       msg = 'WAVE ' + stage; msgT = 2.2;
-      challenge = stage % 4 === 3; hits = 0;
+      challenge = stage % 4 === 3; hits = 0; st = { t: 0 };
+      mission = LIST[(stage - 1 - Math.floor((stage + 1) / 4) + off) % LIST.length];
       if (challenge) { // bonus wave: they only fly past, hit as many as you can
+        mission = { tune: mission.tune };
         msg = 'BONUS WAVE!';
         for (let g = 0; g < 4; g++) {
           const side = g % 2 ? 1 : -1, high = g < 2, kind = ['drone', 'wasp', 'wasp', 'boss'][g];
@@ -68,7 +130,10 @@ Arcade.register({
         }
         stageT = 0; return;
       }
-      form = (stage - 1 - Math.floor((stage + 1) / 4) + off) % 8;
+      if (mission.step) { // the width shrinks a little on later rounds
+        form = -1; msg = mission.name; st.width = () => Math.max(34, 46 - stage); note = mission.note; noteT = 2.6; mission.init(); stageT = 0; return;
+      }
+      form = mission.form;
       const slots = [];
       for (const c of [1, 3, 6, 8]) slots.push({ kind: 'boss', row: 0, col: c });
       for (let r = 1; r <= 2; r++) for (let c = 1; c <= 8; c++) slots.push({ kind: 'wasp', row: r, col: c });
@@ -92,22 +157,23 @@ Arcade.register({
       const [a, b, c] = path, d = end, u = 1 - t;
       return { x: u * u * u * a.x + 3 * u * u * t * b.x + 3 * u * t * t * c.x + t * t * t * d.x, y: u * u * u * a.y + 3 * u * u * t * b.y + 3 * u * t * t * c.y + t * t * t * d.y };
     }
-    function resetShip() { ship = { x: W / 2, alive: true, cool: 0 }; deadT = 0; }
+    function resetShip() { ship = { x: W / 2, alive: true, cool: 0, safe: 0 }; deadT = 0; }
     resetShip(); newStage();
     const addScore = (n) => { score += n; if (extra.length && score >= extra[0]) { extra.shift(); lives++; api.sfx.life(); } };
     function boom(x, y, big) { booms.push({ x, y, t: 0, big }); }
     booms = [];
 
     function startDive(e, lead) {
+      e.dead = false;
       api.sfx.whistle();
       e.st = 'dive'; e.a = -Math.PI / 2; e.turn = (e.x < W / 2 ? -1 : 1) * 4.2; e.dt = 0; e.shotsLeft = api.irnd(0, 1 + Math.min(2, stage >> 1)); e.lead = lead;
     }
 
     return {
       get score() { return score; },
-      get theme() { return form; },
+      get theme() { return mission.tune; },
       start(n) { off = n - 1; stage--; newStage(); },
-      get dbg() { return { ship, foes, form, challenge, shots, caps, take, goto(n) { stage = n - 1; newStage(); } }; },
+      get dbg() { return { ship, foes, form, mission, st, ebul, challenge, shots, caps, take, goto(n) { stage = n - 1; newStage(); } }; },
       update(dt) {
         clock += dt; stageT += dt; sway += dt * 0.9; if (msgT > 0) msgT -= dt;
         for (const s of stars) { s.y += s.v * dt; if (s.y > H) { s.y = 0; s.x = Math.random() * W; } }
@@ -117,7 +183,7 @@ Arcade.register({
         if (ship.alive) {
           const mv = (I.held.right ? 1 : 0) - (I.held.left ? 1 : 0);
           ship.x = api.clamp(ship.x + mv * 100 * dt, 8, W - 8);
-          ship.cool -= dt;
+          ship.cool -= dt; if (ship.safe > 0) ship.safe -= dt;
           if (tripleT > 0) tripleT -= dt; if (rapidT > 0) rapidT -= dt;
           const limit = (rapidT > 0 ? 5 : 2) * (tripleT > 0 ? 3 : 1);
           if (I.held.a && ship.cool <= 0 && shots.length < limit) { for (const vx of tripleT > 0 ? [-55, 0, 55] : [0]) shots.push({ x: ship.x, y: PY - 6, vx }); ship.cool = rapidT > 0 ? 0.09 : 0.18; api.sfx.shoot(); }
@@ -125,13 +191,15 @@ Arcade.register({
           deadT -= dt;
           if (deadT <= 0) {
             if (lives <= 0) { api.over(score); return; }
-            if (!foes.some(e => e.st === 'dive')) resetShip();
+            if (!foes.some(e => e.st === 'dive' && !e.once)) { resetShip(); ship.safe = 1.8; if (mission.name === 'ROCK TUNNEL') ship.x = tunnelAt(PY); ebul = []; }
           }
         }
         for (const s of shots) { s.y -= 320 * dt; s.x += (s.vx || 0) * dt; }
         for (const c of caps) { c.y += 55 * dt; if (ship.alive && Math.abs(c.x - ship.x) < 11 && Math.abs(c.y - PY) < 9) { c.gone = true; take(c.k); } }
         caps = caps.filter(c => !c.gone && c.y < H + 8);
         shots = shots.filter(s => s.y > -8);
+        // the mission moves its own foes
+        if (mission.step && !challenge) { st.t += dt; mission.step(dt); }
         // foes
         const allIn = spawnQ.every(q => q.done) && foes.every(e => e.st === 'form' || e.st === 'dive' || e.st === 'toSlot');
         if (allIn && ship.alive) {
@@ -175,22 +243,23 @@ Arcade.register({
             if (e.shotsLeft > 0 && e.y > 90 && e.y < 190 && Math.random() < dt * 2.2) {
               e.shotsLeft--; ebul.push({ x: e.x, y: e.y + 4, vx: api.clamp((ship.x - e.x) * 0.6, -60, 60), vy: 150 });
             }
-            if (e.y > H + 12 || e.x < -20 || e.x > W + 20) { e.x = sp.x; e.y = -16; e.st = 'toSlot'; }
+            if (e.y > H + 12 || e.x < -20 || e.x > W + 20) { if (e.once) e.dead = true; else { e.x = sp.x; e.y = -16; e.st = 'toSlot'; } }
           }
           // hits
           for (const s of shots) {
-            if (!s.hit && Math.abs(s.x - e.x) < 7 && Math.abs(s.y - e.y) < 6) {
+            if (!s.hit && !e.dead && e.y > -8 && Math.abs(s.x - e.x) < (e.rx || 7) && Math.abs(s.y - e.y) < (e.ry || 6)) {
               s.hit = true; e.hp--;
               if (e.hp <= 0 && challenge) hits++;
               if (e.hp <= 0) {
-                e.dead = true; const k = kinds[e.kind]; addScore(e.st === 'dive' ? (e.kind === 'boss' ? 400 : k.pts * 2) : k.pts);
+                e.dead = true; const k = kinds[e.kind]; addScore(e.pts || (e.st === 'dive' ? (e.kind === 'boss' ? 400 : k.pts * 2) : k.pts));
                 boom(e.x, e.y, e.kind === 'boss'); api.sfx[e.kind === 'boss' ? 'boom' : 'small']();
+                if (mission.onDie) mission.onDie(e);
                 api.fx.hit(e.x, e.y, e.kind === 'boss' ? ['#9a5cff', '#d2b8ff'] : e.kind === 'wasp' ? ['#ff7a1f', '#ffc27a'] : ['#35e0d0', '#c8fff8'], { big: e.kind === 'boss' });
-                if (caps.length < 2 && (e.kind === 'boss' || Math.random() < 0.05)) caps.push({ x: e.x, y: e.y, k: api.pick(['T', 'R', 'S']) });
+                if (caps.length < 2 && !e.rock && (e.kind === 'boss' || Math.random() < 0.05)) caps.push({ x: e.x, y: e.y, k: api.pick(['T', 'R', 'S']) });
               } else api.sfx.clang();
             }
           }
-          if (ship.alive && !e.dead && e.st !== 'fly' && Math.abs(e.x - ship.x) < 9 && Math.abs(e.y - PY) < 8) { e.dead = true; boom(e.x, e.y); killShip(); }
+          if (ship.alive && !e.dead && !(ship.safe > 0) && e.st !== 'fly' && Math.abs(e.x - ship.x) < (e.rx ? e.rx + 4 : 9) && Math.abs(e.y - PY) < (e.ry ? e.ry + 3 : 8)) { if (!e.big) { e.dead = true; boom(e.x, e.y); } killShip(); }
         }
         shots = shots.filter(s => !s.hit);
         foes = foes.filter(e => !e.dead);
@@ -198,7 +267,7 @@ Arcade.register({
         ebul = ebul.filter(b => b.y < H + 5);
         for (const b of booms) b.t += dt;
         booms = booms.filter(b => b.t < 0.5);
-        if (!foes.length && spawnQ.every(q => q.done) && ship.alive) {
+        if (!foes.length && spawnQ.every(q => q.done) && ship.alive && !(mission.busy && !challenge && mission.busy())) {
           if (challenge) { const bonus = hits * 100 + (hits === 32 ? 3000 : 0); addScore(bonus); note = (hits === 32 ? 'PERFECT! ' : hits + ' HITS ') + bonus; noteT = 2.5; }
           api.sfx.win(); api.sfx.warp(); newStage();
         }
@@ -207,7 +276,25 @@ Arcade.register({
       draw(ctx) {
         for (const s of stars) if ((Math.floor(clock * 3 + s.x) % 5)) { ctx.fillStyle = s.c; ctx.fillRect(s.x, s.y, 1, 1); }
         const fr = Math.floor(clock * 3) % 2;
+        if (mission.name === 'ROCK TUNNEL' && !challenge) {
+          const w = st.width(), open = Math.min(1, st.t / 2), close = st.t > st.len - 1 ? Math.max(0, st.len - st.t) : 1;
+          for (let y = 22; y < H; y += 4) {
+            const c = tunnelAt(y), half = w + (1 - open * close) * 130, l = Math.round(c - half), r = Math.round(c + half), bump = (Math.floor((y - st.t * 90) / 8) % 2 + 2) % 2 * 3;
+            ctx.fillStyle = '#4a2f66'; if (l > 0) ctx.fillRect(0, y, l - bump, 4); if (r < W) ctx.fillRect(r + bump, y, W - r - bump, 4);
+            ctx.fillStyle = '#b47bff'; if (l > 0) ctx.fillRect(l - bump - 2, y, 2, 4); if (r < W) ctx.fillRect(r + bump, y, 2, 4);
+          }
+        }
         for (const e of foes) {
+          if (e.big) { // the mothership
+            const img = kinds.boss.f[fr]; ctx.imageSmoothingEnabled = false; ctx.drawImage(img, Math.round(e.x - e.sw / 2), Math.round(e.y - e.sh / 2), e.sw, e.sh);
+            ctx.fillStyle = '#300a40'; ctx.fillRect(62, 23, 100, 3); ctx.fillStyle = '#ff5aa8'; ctx.fillRect(62, 23, Math.round(100 * e.hp / e.max), 3); continue;
+          }
+          if (e.rock) {
+            const x = Math.round(e.x), y = Math.round(e.y), r = e.rock;
+            if (e.mine) { ctx.fillStyle = '#ff3b3b'; for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + clock; ctx.fillRect(Math.round(x + Math.cos(a) * (r + 2)), Math.round(y + Math.sin(a) * (r + 2)), 2, 2); } api.disc(ctx, x, y, r, '#5a5e70'); api.disc(ctx, x, y, 2, Math.floor(clock * 6) % 2 ? '#ffe24a' : '#ff3b3b'); }
+            else { api.disc(ctx, x, y, r, '#8a6a4a'); api.disc(ctx, Math.round(x + Math.cos(e.a) * r * 0.45), Math.round(y + Math.sin(e.a) * r * 0.45), Math.max(1, r / 3), '#5a4030'); api.disc(ctx, x - r / 3, y - r / 3, Math.max(1, r / 4), '#c8a888'); }
+            continue;
+          }
           const spr = e.kind === 'boss' && e.hp === 1 && !challenge ? hurtBoss[0] : kinds[e.kind].f[e.st === 'form' ? fr : 0];
           ctx.save(); ctx.translate(Math.round(e.x), Math.round(e.y));
           if (e.st !== 'form') ctx.rotate(e.a + Math.PI / 2);
@@ -221,7 +308,7 @@ Arcade.register({
           for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6 + (i % 2) * 0.2, d = r * (i % 2 ? 1 : 0.6); ctx.fillStyle = i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#ffb020' : '#ff3b3b'; const sz = k < 0.6 && i % 2 ? 2 : 1; ctx.fillRect(Math.round(bx + Math.cos(a) * d), Math.round(by + Math.sin(a) * d), sz, sz); }
         }
         for (const c of caps) { const x = Math.round(c.x), y = Math.round(c.y); api.disc(ctx, x, y, 6, Math.floor(clock * 8) % 2 ? '#ffffff' : CAPS[c.k][0]); api.disc(ctx, x, y, 4, CAPS[c.k][0]); api.text(ctx, c.k, x, y - 3, '#000000', 7, 'center'); }
-        if (ship.alive) api.spr(ctx, shipS, ship.x - 6, PY - 5);
+        if (ship.alive && !(ship.safe > 0 && Math.floor(clock * 12) % 2)) api.spr(ctx, shipS, ship.x - 6, PY - 5);
         if (ship.alive && shield) { ctx.fillStyle = '#3bc8ff'; for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2 + clock * 2; ctx.fillRect(Math.round(ship.x + Math.cos(a) * 11), Math.round(PY + Math.sin(a) * 9), 1, 1); } }
         // HUD
         api.text(ctx, 'SCORE', 4, 1, '#35e0d0'); api.text(ctx, api.pad(score), 4, 10, '#fff');
@@ -234,7 +321,7 @@ Arcade.register({
       },
     };
     function killShip() {
-      if (!ship.alive) return;
+      if (!ship.alive || ship.safe > 0) return;
       if (shield) { shield = false; api.sfx.clang(); api.fx.ring(ship.x, PY, '#3bc8ff', 30); api.fx.shake(4); return; }
       tripleT = rapidT = 0;
       ship.alive = false; lives--; deadT = 2.2; boom(ship.x, PY, true); api.sfx.boom(); api.sfx.die(); api.vibrate(200); ebul = [];

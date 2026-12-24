@@ -343,19 +343,20 @@
   const MAPS = {
     hop: ['Stadt', 'Bruecken', 'Breiter Fluss', 'Hecken Irrweg', 'Bahnhof', 'Verkehrte Welt', 'Nachtautobahn', 'Inselmeer', 'Winter', 'Steinschlag', 'Sumpf', 'Wurmjagd', 'Wueste', 'Stossverkehr', 'Seerosensee', 'Grosser Bahnhof', 'Dschungel', 'Feuernacht'],
     girder: ['Baustelle', 'Pyramide', 'Schiefe Balken', 'Aufzuege', 'Foerderband', 'Zwei Tuerme', 'Funkenturm', 'Sanduhr', 'Zickzack', 'Treppe', 'Doppelband', 'Inseln', 'Funkengasse', 'Seilbahn', 'Lange Leitern', 'Roboterthron', 'Wilde Schraege', 'Roboterhoehle'],
-    swarm: ['Bogen', 'Pfeil', 'Fluegel', 'Welle', 'Trichter', 'Ringe', 'Schaukel', 'Krone'],
+    swarm: ['Bogen', 'Mutterschiff', 'Pfeil', 'Meteorsturm', 'Fluegel', 'Kreuzfeuer', 'Welle', 'Weltraumwurm', 'Trichter', 'Minenfeld', 'Ringe', 'Felsentunnel', 'Schaukel', 'Krone'],
     tower: ['Bambushain', 'Aufstieg', 'Sonnentempel', 'Kaputte Bruecke', 'Schneepass', 'Huegel', 'Kristallhoehle', 'Abstieg', 'Drachenpalast', 'Fallenhalle', 'Kirschgarten', 'Kampfring', 'Vulkan', 'Mondbruecke', 'Donnergipfel', 'Himmelsthron'],
     maze: ['Ziegelkeller', 'Rundkeller', 'Gartenlabyrinth', 'Riesenlabyrinth', 'Violette Gaenge', 'Das Kreuz', 'Steinburg', 'Dunkelkeller', 'Eisgrotte', 'Schmetterling', 'Rosenhof', 'Zaubertore', 'Goldmine', 'Diamant', 'Blaue Stadt', 'Saeulenhalle', 'Lavakeller', 'Smaragd', 'Holzscheune', 'Zauberschloss'],
     rocks: ['Freier Raum', 'Vier Saeulen', 'Zwei Mauern', 'Deckel', 'Kreuz', 'Ecken', 'Stufen', 'Truemmerfeld'],
     shield: ['Heimatland', 'Zwei Fluegel', 'Ostwacht', 'Mitte', 'Wueste', 'Schwarze Nacht', 'Eismeer', 'Drei Werfer'],
     crawler: ['Wildwuchs', 'Beete', 'Raute', 'Spaliere', 'Kreuzweg', 'Gitter', 'Hexenringe', 'Steingarten'],
-    bricks: numbered('Mauer', 30),
-    siege: ['Pyramide', 'Block', 'Zwei Trupps', 'Raute', 'Schachbrett', 'Trichter', 'Saeulen', 'Stern', 'Zangen', 'Festung'],
+    bricks: ['Mauer 1', 'Schieber', 'Mauer 2', 'Karussell', 'Mauer 3', 'Steinmonster', 'Mauer 4', 'Lawine', 'Mauer 5', 'Flipper', 'Mauer 6', 'Festung', 'Mauer 7', 'Zaubertore', 'Mauer 8', 'Pendel', 'Mauer 9', 'Spirale', 'Mauer 10', 'Bienenschwarm']
+      .concat(numbered('Mauer', 30).slice(10)),
+    siege: ['Pyramide', 'Zangengriff', 'Block', 'Karussell', 'Zwei Trupps', 'Nachtwurm', 'Raute', 'Sturzflug', 'Schachbrett', 'Kuerbiskoenig', 'Trichter', 'Geisterstunde', 'Saeulen', 'Huepfkuerbisse', 'Stern', 'Nachtregen', 'Zangen', 'Festung'],
   };
   function chooseMap() {
     const id = cur.def.id, names = MAPS[id], last = store.get('map_' + id, 1);
     cur.paused = true; cur.choosing = true;
-    showOverlay(`<h2 style="color:var(--cool)">WELCHE KARTE?</h2><div class="maps">${names.map((n, i) => `<button class="${i + 1 === last ? '' : 'alt'}" data-n="${i + 1}"><b>${i + 1}</b>${n}</button>`).join('')}</div>`);
+    showOverlay(`<h2 style="color:var(--cool)">WELCHE KARTE?</h2><div class="maps${names.length > 24 ? ' many' : ''}">${names.map((n, i) => `<button class="${i + 1 === last ? '' : 'alt'}" data-n="${i + 1}"><b>${i + 1}</b>${n}</button>`).join('')}</div>`);
     $('overlay').querySelectorAll('.maps button').forEach(b => {
       b.onclick = () => { const n = +b.dataset.n; store.set('map_' + id, n); cur.choosing = false; cur.paused = false; hideOverlay(); startOn(n); sfx.coin(); Music.play(id, cur.inst.theme || 0); };
     });
