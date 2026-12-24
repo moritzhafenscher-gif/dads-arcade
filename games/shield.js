@@ -50,6 +50,7 @@ Arcade.register({
 
     return {
       get score() { return score; },
+      get theme() { return (wave - 1 + off) % LANDS.length; },
       start(n) { off = n - 1; wave--; cities.forEach(c => { c.alive = true; }); newWave(); },
       get dbg() { return { foes, ours, blasts, cities, bases, state }; },
       update(dt) {

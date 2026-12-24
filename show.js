@@ -1,4 +1,4 @@
-/* The show around the games: particles, screen shake, combo shouts, glow, music, the opening scene and the menu sky.
+/* The show around the games: particles, screen shake, combo shouts, glow, the opening scene and the menu sky.
    Everything here is drawn and synthesised in code, no picture or sound files. */
 (function () {
   'use strict';
@@ -80,7 +80,7 @@
     power() { fx.flash('#ffd23b', 0.4); },
     life() { fx.flash('#6bff9a', 0.4); fx.shout('EXTRA LEBEN!', '#6bff9a'); },
     gong() { fx.shake(5); fx.flash('#ff8a1f', 0.35); },
-    win() { fx.fireworks(1.8); fx.flash('#ffffff', 0.45); music.faster(); },
+    win() { fx.fireworks(1.8); fx.flash('#ffffff', 0.45); },
   };
   function heard(name, args) { const f = onSound[name]; if (f) f(...args); }
 
@@ -126,93 +126,6 @@
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.imageSmoothingEnabled = true; ctx.globalAlpha = 0.55;
     ctx.drawImage(glowC, x, y, w, h); ctx.restore();
   }
-
-  // ---------------- music: original loops, built from a chord row and a seed ----------------
-  const SONGS = {
-    menu: { bpm: 112, root: 57, scale: 'minor', chords: [0, 5, 2, 6], seed: 7 },
-    hop: { bpm: 126, root: 60, scale: 'major', chords: [0, 3, 4, 0], seed: 11 },
-    girder: { bpm: 134, root: 55, scale: 'major', chords: [0, 4, 5, 3], seed: 23 },
-    swarm: { bpm: 140, root: 52, scale: 'minor', chords: [0, 5, 6, 4], seed: 31 },
-    tower: { bpm: 120, root: 50, scale: 'penta', chords: [0, 0, 3, 2], seed: 43 },
-    maze: { bpm: 130, root: 58, scale: 'major', chords: [0, 5, 1, 4], seed: 5 },
-    rocks: { bpm: 100, root: 45, scale: 'minor', chords: [0, 0, 5, 4], seed: 59 },
-    shield: { bpm: 108, root: 48, scale: 'minor', chords: [0, 3, 5, 4], seed: 61 },
-    crawler: { bpm: 128, root: 53, scale: 'minor', chords: [0, 2, 3, 4], seed: 71 },
-    bricks: { bpm: 124, root: 57, scale: 'major', chords: [0, 2, 3, 4], seed: 83 },
-    siege: { bpm: 118, root: 47, scale: 'minor', chords: [0, 6, 5, 4], seed: 97 },
-  };
-  const SCALES = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10], penta: [0, 3, 5, 7, 10] };
-  const music = (function () {
-    let on = true, song = null, id = null, timer = null, next = 0, pos = 0, out = null, extra = 0, noise = null;
-    try { on = JSON.parse(localStorage.getItem('music') || 'true'); } catch (e) { /* keep on */ }
-    const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
-    function seeded(s) { return () => (s = (s * 16807) % 2147483647) / 2147483647; }
-    function compose(def) {
-      const rnd = seeded(def.seed * 7919 + 1), sc = SCALES[def.scale], bars = [];
-      const note = (deg) => def.root + sc[((deg % sc.length) + sc.length) % sc.length] + 12 * Math.floor(deg / sc.length);
-      // one two-bar tune, sung again over every chord pair; degrees count from the chord
-      const motif = []; let d = 4;
-      for (let i = 0; i < 32; i++) {
-        const strong = i % 4 === 0;
-        if (rnd() < (strong ? 0.85 : i % 2 ? 0.14 : 0.45)) { d = strong ? [0, 2, 4, 7][Math.floor(rnd() * 4)] : Math.max(-1, Math.min(9, d + (rnd() < 0.5 ? -1 : 1))); motif.push(d); } else motif.push(null);
-      }
-      for (let b = 0; b < 8; b++) {
-        const c = def.chords[b % 4];
-        for (let i = 0; i < 16; i++) {
-          let m = motif[(b % 2) * 16 + i];
-          if (b === 7 && i >= 8) m = i % 2 ? null : 7 - (i - 8) / 2; // run down into the repeat
-          bars.push({ lead: m === null ? null : note(c + m + sc.length), bass: [0, 3, 6, 8, 11, 14].includes(i) ? note(c - sc.length) - (i === 8 ? 0 : 12) + (i % 3 === 2 ? 12 : 0) : null, arp: b >= 4 && i % 2 === 0 ? note(c + [0, 2, 4, 2][(i / 2) % 4] + sc.length * 2) : null });
-        }
-      }
-      return bars;
-    }
-    function tone(a, t, f, dur, type, vol) {
-      const o = a.createOscillator(), g = a.createGain();
-      o.type = type; o.frequency.setValueAtTime(f, t);
-      g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-      o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.02);
-    }
-    function drum(a, t, dur, vol, cut, type) {
-      const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
-      s.buffer = noise; f.type = type; f.frequency.value = cut;
-      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-      s.connect(f); f.connect(g); g.connect(out); s.start(t, R() * 0.5); s.stop(t + dur + 0.02);
-    }
-    function pump() {
-      const au = A().audio(); if (!au || !song) return;
-      const a = au.ac;
-      if (!out || out.context !== a) {
-        out = a.createGain(); out.gain.value = 0.6; out.connect(au.master);
-        noise = a.createBuffer(1, a.sampleRate, a.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = R() * 2 - 1;
-      }
-      const step = 60 / (SONGS[id].bpm + extra) / 4;
-      if (next < a.currentTime) next = a.currentTime + 0.05;
-      while (next < a.currentTime + 0.15) {
-        const n = song[pos % song.length], i = pos % 16;
-        if (n.lead !== null) tone(a, next, hz(n.lead), step * 1.7, 'square', 0.045);
-        if (n.bass !== null) tone(a, next, hz(n.bass), step * 1.8, 'triangle', 0.16);
-        if (n.arp !== null) tone(a, next, hz(n.arp), step * 0.9, 'square', 0.018);
-        if (i === 0 || i === 8 || (i === 10 && pos % 32 > 15)) { tone(a, next, 110, 0.09, 'sine', 0.22); }
-        if (i === 4 || i === 12) drum(a, next, 0.09, 0.08, 1800, 'bandpass');
-        if (i % 2 === 0) drum(a, next, 0.025, i % 4 === 2 ? 0.035 : 0.018, 7000, 'highpass');
-        next += step; pos++;
-      }
-    }
-    function hush() { clearInterval(timer); timer = null; if (out) { try { out.disconnect(); } catch (e) { /* gone */ } out = null; } }
-    return {
-      get on() { return on; },
-      get playing() { return timer !== null; },
-      play(name) {
-        const same = name === id && timer !== null;
-        if (!same) { hush(); id = SONGS[name] ? name : 'menu'; song = compose(SONGS[id]); pos = 0; next = 0; extra = 0; }
-        if (on && timer === null) timer = setInterval(pump, 30);
-      },
-      stop: hush,
-      faster() { extra = Math.min(36, extra + 4); },
-      toggle() { on = !on; try { localStorage.setItem('music', JSON.stringify(on)); } catch (e) { /* ignore */ } if (!on) hush(); return on; },
-      _compose: compose, SONGS,
-    };
-  })();
 
   // ---------------- a low-resolution full screen canvas for the menu sky and the opening scene ----------------
   function screenCanvas(c) {
@@ -282,7 +195,7 @@
         }
       } else {
         sky(x, w, h, t);
-        if (stage === 0) { stage = 1; shake = 9; A().sfx.boom(); A().sfx.gong(); music.play('menu'); sp.burst(w / 2, h * 0.2, FIRE, 90, 160, 80); A().vibrate(120); }
+        if (stage === 0) { stage = 1; shake = 9; A().sfx.boom(); A().sfx.gong(); Music.play('menu'); sp.burst(w / 2, h * 0.2, FIRE, 90, 160, 80); A().vibrate(120); }
         const k = Math.min(1, (t - 1.4) / 0.25), zoom = 3 + (1 - k) * 9;
         big(x, "DAD'S", w / 2, h * 0.14, zoom, '#ffd23b', '#ff3b6b');
         big(x, 'ARCADE', w / 2, h * 0.14 + 28, zoom, '#ffd23b', '#ff3b6b');
@@ -306,7 +219,7 @@
   }
 
   window.Show = {
-    fx, reset, step, draw, glow, heard, music, intro, menuSky, big, Sparks,
+    fx, reset, step, draw, glow, heard, intro, menuSky, big, Sparks,
     get shake() { return shake; },
     frozen(dt) { if (freeze > 0) { freeze -= dt; return true; } return false; },
     get combo() { return combo; },

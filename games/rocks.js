@@ -102,6 +102,7 @@ Arcade.register({
 
     return {
       get score() { return score; },
+      get theme() { return (wave - 1 + off) % ARENAS.length; },
       start(n) { off = n - 1; wave--; newWave(); },
       get dbg() { return { ship, rocks }; },
       update(dt) {

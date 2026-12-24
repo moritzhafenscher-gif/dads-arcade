@@ -105,6 +105,7 @@ Arcade.register({
 
     return {
       get score() { return score; },
+      get theme() { return form; },
       start(n) { off = n - 1; stage--; newStage(); },
       get dbg() { return { ship, foes, form, challenge, shots, caps, take, goto(n) { stage = n - 1; newStage(); } }; },
       update(dt) {

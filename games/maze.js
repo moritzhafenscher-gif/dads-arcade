@@ -124,6 +124,7 @@ Arcade.register({
 
     return {
       get score() { return score; },
+      get theme() { return (level - 1 + off) % MAZES.length; },
       start(n) { off = n - 1; newLevel(); },
       get dbg() { return { mouse, cats, dotsLeft, goto(n) { level = n; newLevel(); } }; },
       update(dt) {

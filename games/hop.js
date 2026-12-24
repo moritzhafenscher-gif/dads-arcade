@@ -194,6 +194,7 @@ Arcade.register({
 
     return {
       get score() { return score; },
+      get theme() { return (level - 1 + off) % ROUTES.length; },
       start(n) { off = n - 1; newLevel(); },
       get dbg() { return { lanes, row, px, nests, dead, route, put(r, x) { row = r; px = x; hop = null; dead = false; }, goto(n) { level = n; newLevel(); } }; },
       update(dt) {

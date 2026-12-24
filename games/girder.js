@@ -213,6 +213,7 @@ Arcade.register({
 
     return {
       get score() { return score; },
+      get theme() { return (level - 1 + off) % STAGES.length; },
       start(n) { off = n - 1; reset(); msgT = 2; },
       get dbg() { return { pl, tires, dead, G, LAD, sparks, goto(n) { level = n; reset(); msgT = 2; } }; },
       update(dt) {

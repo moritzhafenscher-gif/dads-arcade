@@ -108,6 +108,7 @@ Arcade.register({
 
     return {
       get score() { return score; },
+      get theme() { return garden; },
       start(n) { off = n - 1; plant(off); },
       get dbg() { return { segs, pl, mush }; },
       update(dt) {

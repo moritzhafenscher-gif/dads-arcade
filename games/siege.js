@@ -80,6 +80,7 @@ Arcade.register({
 
     return {
       get score() { return score; },
+      get theme() { return (wave - 1 + off) % FORMS.length; },
       start(n) { off = n - 1; wave--; newWave(); },
       get dbg() { return { aliens, pl, state, goto(k) { wave = k - 1; newWave(); state = 'play'; } }; },
       update(dt) {

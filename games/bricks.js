@@ -73,6 +73,7 @@ Arcade.register({
 
     return {
       get score() { return score; },
+      get theme() { return (level - 1 + off) % WALLS.length; },
       start(n) { off = n - 1; level--; balls--; newLevel(); if (level === 1) balls = 3; },
       get dbg() { return { ball, pad, bricks, balls: balls_, drops, walls: WALLS, grab, goto(n) { level = n - 1; newLevel(); } }; },
       update(dt) {

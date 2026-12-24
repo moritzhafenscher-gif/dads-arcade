@@ -289,6 +289,7 @@ Arcade.register({
 
     return {
       get score() { return score; },
+      get theme() { return place(); },
       start(n) { first = n - 1; startFloor(); },
       get dbg() { return { P, foes, knives, boss, state, waves, charge, goto(n) { floor = n; startFloor(); state = 'play'; stT = 0; } }; },
       update(dt) {

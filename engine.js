@@ -357,7 +357,7 @@
     cur.paused = true; cur.choosing = true;
     showOverlay(`<h2 style="color:var(--cool)">WELCHE KARTE?</h2><div class="maps">${names.map((n, i) => `<button class="${i + 1 === last ? '' : 'alt'}" data-n="${i + 1}"><b>${i + 1}</b>${n}</button>`).join('')}</div>`);
     $('overlay').querySelectorAll('.maps button').forEach(b => {
-      b.onclick = () => { const n = +b.dataset.n; store.set('map_' + id, n); cur.choosing = false; cur.paused = false; hideOverlay(); startOn(n); sfx.coin(); Show.music.play(id); };
+      b.onclick = () => { const n = +b.dataset.n; store.set('map_' + id, n); cur.choosing = false; cur.paused = false; hideOverlay(); startOn(n); sfx.coin(); Music.play(id, cur.inst.theme || 0); };
     });
   }
   function startOn(n) { cur.inst.start(n); cur.map = n; }
@@ -385,13 +385,14 @@
     cur.startBest = store.get('best_' + cur.def.id, 0);
     cur.inst = cur.def.create(makeApi(cur.def));
     Show.reset(cur.def.w, cur.def.h);
-    Show.music.stop(); Show.music.play(cur.def.id);
+    Music.stop();
     if (cur.map) startOn(cur.map); // "play again" stays on the map you picked
+    Music.play(cur.def.id, cur.inst.theme || 0);
     sfx.start();
   }
   function closeGame() {
     keepBest(); cur = null; pointers.clear(); recomputeTouch();
-    $('game').hidden = true; $('menu').hidden = false; renderMenu(); Show.music.play('menu');
+    $('game').hidden = true; $('menu').hidden = false; renderMenu(); Music.play('menu');
   }
   function goMenu() { if (location.hash) history.back(); else closeGame(); }
   addEventListener('hashchange', () => {
@@ -404,7 +405,7 @@
   function armOverlay() { const o = $('overlay'); o.classList.add('wait'); setTimeout(() => o.classList.remove('wait'), 800); }
   function gameOver(score) {
     if (!cur || cur.over) return;
-    cur.over = true; Show.music.stop();
+    cur.over = true; Music.stop();
     const id = cur.def.id, key = 'best_' + id, best = cur.startBest, isNew = score > best;
     const list = table(id);
     let mine = -1;
@@ -441,22 +442,22 @@
     keepBest();
     const was = cur.paused;
     cur.paused = force === undefined ? !cur.paused : force;
-    if (cur.paused) Show.music.stop(); else Show.music.play(cur.def.id);
+    if (cur.paused) Music.stop(); else Music.play(cur.def.id, cur.inst.theme || 0);
     if (cur.paused !== was && !document.hidden) sfx[cur.paused ? 'pause' : 'resume']();
     if (cur.paused) {
       showOverlay(`<h2 style="color:var(--cool)">PAUSED</h2><div class="note">${cur.def.help || ''}</div>
         <div class="row"><button id="resume">Continue</button><button class="alt" id="toMenu">Menu</button></div>
         <div class="row small"><button class="alt" id="sndT"></button><button class="alt" id="musT"></button></div>`);
       $('resume').onclick = () => togglePause(false); $('toMenu').onclick = goMenu;
-      const names = () => { $('sndT').textContent = 'Sound: ' + (soundOn ? 'ON' : 'OFF'); $('musT').textContent = 'Musik: ' + (Show.music.on ? 'ON' : 'OFF'); };
-      $('sndT').onclick = () => { setSound(!soundOn); names(); }; $('musT').onclick = () => { Show.music.toggle(); names(); }; names();
+      const names = () => { $('sndT').textContent = 'Sound: ' + (soundOn ? 'ON' : 'OFF'); $('musT').textContent = 'Musik: ' + (Music.on ? 'ON' : 'OFF'); };
+      $('sndT').onclick = () => { setSound(!soundOn); names(); }; $('musT').onclick = () => { Music.toggle(); names(); }; names();
     } else hideOverlay();
   }
   function showOverlay(html) { const o = $('overlay'); o.classList.remove('wait'); o.innerHTML = html; o.hidden = false; }
   function hideOverlay() { $('overlay').hidden = true; $('overlay').innerHTML = ''; }
   function setSound(v) { soundOn = v; store.set('sound', v); if (v) sfx.blip(); else if (ac) ac.suspend(); }
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { if (cur) togglePause(true); Show.music.stop(); } else if (!cur) Show.music.play('menu');
+    if (document.hidden) { if (cur) togglePause(true); Music.stop(); } else if (!cur) Music.play('menu');
   });
 
   // ---------------- main loop ----------------
@@ -475,6 +476,7 @@
         Show.step(DT, cur.inst.score || 0);
       }
       if (n === 5) acc = 0;
+      if (!cur.over && cur.inst.theme !== undefined) Music.play(cur.def.id, cur.inst.theme);
     }
     const c = cv(), ctx = c.getContext('2d'), b = cur.buf.getContext('2d');
     b.setTransform(1, 0, 0, 1, 0, 0); b.imageSmoothingEnabled = false; b.globalAlpha = 1;
@@ -537,7 +539,7 @@
     });
     $('total').textContent = '★ ' + total + ' / ' + games.length * 3 + (total === games.length * 3 ? '  ARCADE-MEISTER!' : '');
     $('soundBtn').textContent = 'Sound: ' + (soundOn ? 'ON' : 'OFF');
-    $('musicBtn').textContent = 'Musik: ' + (Show.music.on ? 'ON' : 'OFF');
+    $('musicBtn').textContent = 'Musik: ' + (Music.on ? 'ON' : 'OFF');
   }
 
   window.Arcade = {
@@ -548,14 +550,14 @@
       try { $('logo').appendChild(label("DAD'S ARCADE", 4, '#ffd23b', '#ff3b6b')); } catch (e) { /* ignore */ }
       $('backBtn').onclick = () => { sfx.click(); goMenu(); };
       $('pauseBtn').onclick = () => togglePause();
-      $('soundBtn').onclick = () => { setSound(!soundOn); renderMenu(); if (soundOn) Show.music.play('menu'); };
-      $('musicBtn').onclick = () => { if (Show.music.toggle()) Show.music.play('menu'); renderMenu(); };
+      $('soundBtn').onclick = () => { setSound(!soundOn); renderMenu(); if (soundOn) Music.play('menu'); };
+      $('musicBtn').onclick = () => { if (Music.toggle()) Music.play('menu'); renderMenu(); };
       // browsers only allow sound after a touch
-      addEventListener('pointerdown', () => { audio(); if (!cur && !document.getElementById('intro') && !Show.music.playing) Show.music.play('menu'); });
+      addEventListener('pointerdown', () => { audio(); if (!cur && !document.getElementById('intro') && !Music.playing) Music.play('menu'); });
       if (location.hash) { try { history.replaceState(null, '', location.pathname); } catch (e) { location.hash = ''; } }
       renderMenu();
       requestAnimationFrame(frame);
-      if (!/[?&]nointro/.test(location.search)) Show.intro(() => Show.music.play('menu'));
+      if (!/[?&]nointro/.test(location.search)) Show.intro(() => Music.play('menu'));
     },
     audio: () => { const a = audio(); return a && { ac: a, master }; },
     sfx, vibrate,
