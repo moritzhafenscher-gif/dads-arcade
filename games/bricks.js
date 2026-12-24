@@ -2,7 +2,7 @@
 Arcade.register({
   id: 'bricks', title: 'Brick Breaker', w: 224, h: 256,
   controls: { pad: 'slider', hint: 'Slide on the bar to move the paddle' },
-  help: 'Slide your finger along the bar to move the paddle. Hitting the ball with the edge of the paddle sends it off at an angle. Higher bricks are worth more — but the ball speeds up!',
+  help: 'Slide your finger along the bar to move the paddle. Hitting the ball with the edge of the paddle sends it off at an angle. Higher bricks are worth more — but the ball speeds up! Catch the falling capsules: W wide paddle, M multiball, F fireball, L laser, + extra life.',
   previewFrames: 200,
   create(api) {
     const W = 224, H = 256, COLS = 14, WALL = 4, BW = (W - 2 * WALL) / COLS, BH = 7, TOP = 34, PY = 236;
@@ -39,7 +39,7 @@ Arcade.register({
     let score = 0, balls = 3, level = 0, best = api.best, clock = 0;
     let bricks, pad, ball, balls_, hits, wait, flash, drops = [], lasers = [], wideT = 0, fireT = 0, laserT = 0, laserCool = 0;
     // capsules that fall out of broken bricks
-    const POWERS = { W: ['#3bc8ff', 'BREIT!'], M: ['#ff6ba8', 'MULTIBALL!'], F: ['#ff8a1f', 'FEUERBALL!'], L: ['#6bff9a', 'LASER!'], '+': ['#ffd23b', 'EXTRA BALL!'] };
+    const POWERS = { W: ['#3bc8ff', 'BREIT!'], M: ['#ff6ba8', 'MULTIBALL!'], F: ['#ff8a1f', 'FEUERBALL!'], L: ['#6bff9a', 'LASER!'], '+': ['#ffd23b', 'EXTRALEBEN!'] };
 
     function newLevel() {
       level++; bricks = [];
@@ -99,7 +99,9 @@ Arcade.register({
             if (q.y < TOP + 2) { q.y = TOP + 2; q.vy = Math.abs(q.vy); api.sfx.bounce(220); }
             // paddle
             if (q.vy > 0 && q.y > PY - 3 && q.y < PY + 3 && Math.abs(q.x - pad.x) < pad.w / 2 + 2) {
-              const off = api.clamp((q.x - pad.x) / (pad.w / 2), -1, 1), a = off * 1.05;
+              let off = api.clamp((q.x - pad.x) / (pad.w / 2), -1, 1);
+              if (Math.abs(off) < 0.08) off = off < 0 ? -0.08 : 0.08; // never straight up and down
+              const a = off * 1.05;
               q.vx = Math.sin(a) * q.sp; q.vy = -Math.cos(a) * q.sp; q.y = PY - 3;
               api.sfx.bounce(330 + Math.abs(off) * 220);
             }

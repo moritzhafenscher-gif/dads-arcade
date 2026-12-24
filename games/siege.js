@@ -85,6 +85,7 @@ Arcade.register({
       get dbg() { return { aliens, pl, state, goto(k) { wave = k - 1; newWave(); state = 'play'; } }; },
       update(dt) {
         clock += dt;
+        if (pierceT > 0) pierceT -= dt;
         for (const b of booms) b.t += dt; booms = booms.filter(b => b.t < 0.5);
         if (state === 'dead') { stT -= dt; if (stT <= 0) { if (lives <= 0) { api.over(score); return; } pl = { x: W / 2, alive: true }; state = 'play'; } return; }
         if (state === 'clear') { stT -= dt; if (stT <= 0) { newWave(); state = 'play'; } return; }

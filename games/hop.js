@@ -84,7 +84,7 @@ Arcade.register({
         x.fillStyle = '#ffe04a'; x.fillRect(len - 16, 0, 3, 3); x.fillStyle = '#000'; x.fillRect(len - 15, 1, 1, 2);
       });
     }
-    const crocImg = croc(56), crocLong = croc(64);
+    const crocs = {}; // a picture exactly as long as each log, so the jaws are where they bite
     // four routes that take turns. rows 2..12: w = river, g = grass, a = road, r = railway.
     // lanes: [row, kind, speed, how many, length, picture]; 'croc' = one of the logs is a crocodile
     const ROUTES = [
@@ -346,7 +346,7 @@ Arcade.register({
               const warn = ln.wait < 1.6, blink = Math.floor(clock * 8) % 2;
               for (const sx of [2, W - 8]) { api.box(ctx, sx, y + 1, 6, 5, warn && blink ? '#ff2a2a' : '#4a1010', warn && blink ? '#ffb0b0' : null, null, '#101018'); ctx.fillStyle = '#c8c8d8'; ctx.fillRect(sx + 2, y + 7, 2, 6); }
             } else if (it.croc) {
-              api.spr(ctx, it.len > 60 ? crocLong : crocImg, x, y + 2, ln.speed < 0);
+              api.spr(ctx, crocs[it.len] || (crocs[it.len] = croc(it.len)), x, y + 2, ln.speed < 0);
             } else if (ln.kind === 'log') {
               api.spr(ctx, logL, x, y + 3);
               for (let k = 8; k < it.len - 8; k += 8) api.spr(ctx, logM, x + k, y + 3);

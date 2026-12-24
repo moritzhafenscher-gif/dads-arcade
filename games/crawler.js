@@ -126,7 +126,9 @@ Arcade.register({
         const I = api.input;
         // player movement, blocked by mushrooms
         const sp = 95 * dt, mvx = (I.held.right ? 1 : 0) - (I.held.left ? 1 : 0), mvy = (I.held.down ? 1 : 0) - (I.held.up ? 1 : 0);
-        const blocked = (x, y) => { for (const [cx, cy] of [[x - 3, y - 3], [x + 3, y - 3], [x - 3, y + 3], [x + 3, y + 3]]) if (mAt(Math.floor(cx / T), Math.floor(cy / T))) return true; return false; };
+        const cells = (x, y) => [[x - 3, y - 3], [x + 3, y - 3], [x - 3, y + 3], [x + 3, y + 3]].map(([cx, cy]) => [Math.floor(cx / T), Math.floor(cy / T)]);
+        // a mushroom you already stand in (it grew on you) never traps you
+        const inside = new Set(cells(pl.x, pl.y).map(String)), blocked = (x, y) => cells(x, y).some(c => mAt(c[0], c[1]) && !inside.has(String(c)));
         const nx = api.clamp(pl.x + mvx * sp, 4, C * T - 4), ny = api.clamp(pl.y + mvy * sp, ZONE * T + 4, R * T - 4);
         if (!blocked(nx, pl.y)) pl.x = nx;
         if (!blocked(pl.x, ny)) pl.y = ny;
