@@ -163,10 +163,10 @@ Arcade.register({
         const px = pl.x, py = pl.y - 7;
         if (pl.ham > 0) {
           const hx = px + pl.dir * 9;
-          if (Math.abs(t.x - hx) < 9 && Math.abs(t.y - py) < 12) { t.dead = true; score += 300; api.sfx.clang(); api.sfx.small(); continue; }
+          if (Math.abs(t.x - hx) < 9 && Math.abs(t.y - py) < 12) { t.dead = true; score += 300; api.sfx.clang(); api.sfx.small(); api.fx.hit(t.x, t.y, ['#c8ccd8', '#ffb03a'], { big: true }); continue; }
         }
         if (Math.hypot(t.x - px, t.y - py) < 9) die();
-        if (pl.st === 'jump' && !t.scored && Math.abs(t.x - px) < 7 && t.y > pl.y && t.y - pl.y < 26) { t.scored = true; score += 100; api.sfx.ding(880); }
+        if (pl.st === 'jump' && !t.scored && Math.abs(t.x - px) < 7 && t.y > pl.y && t.y - pl.y < 26) { t.scored = true; score += 100; api.sfx.ding(880); api.fx.hit(pl.x, pl.y - 6, ['#6bff9a', '#ffffff'], { n: 8 }); }
       }
       tires = tires.filter(t => !t.dead);
     }
@@ -179,7 +179,7 @@ Arcade.register({
         k.x += k.dir * (20 + level * 3) * dt;
         if (k.x < q.x0 + 6) { k.x = q.x0 + 6; k.dir = 1; } if (k.x > q.x1 - 6) { k.x = q.x1 - 6; k.dir = -1; }
         const y = yAt(k.g, k.x) - 5;
-        if (pl.ham > 0 && Math.abs(k.x - (px + pl.dir * 9)) < 9 && Math.abs(y - py) < 12) { k.off = 6; k.x = k.x < 112 ? q.x1 - 8 : q.x0 + 8; score += 300; api.sfx.clang(); api.sfx.zap(); continue; }
+        if (pl.ham > 0 && Math.abs(k.x - (px + pl.dir * 9)) < 9 && Math.abs(y - py) < 12) { api.fx.hit(k.x, y, ['#ffe24a', '#3bc8ff'], { big: true }); k.off = 6; k.x = k.x < 112 ? q.x1 - 8 : q.x0 + 8; score += 300; api.sfx.clang(); api.sfx.zap(); continue; }
         if (Math.hypot(k.x - px, y - py) < 8) die();
         if (pl.st !== 'jump') k.scored = false;
         else if (!k.scored && Math.abs(k.x - px) < 7 && y > pl.y && y - pl.y < 26) { k.scored = true; score += 100; api.sfx.ding(880); }

@@ -107,7 +107,7 @@ Arcade.register({
         if ((c.st === 'active' || c.st === 'leaveOut') && Math.abs(c.x - mouse.x) < 0.7 && Math.abs(c.y - mouse.y) < 0.7) {
           if (c.fr) {
             c.st = 'eyes'; c.fr = false; const pts = 200 * Math.pow(2, eatChain++); addScore(pts); popups.push({ x: c.x, y: c.y, s: pts, t: 0 });
-            api.sfx.gulp(eatChain); state = 'gulp'; stT = 0.5;
+            api.sfx.gulp(eatChain); api.fx.hit(c.x * T + T / 2, OY + c.y * T + T / 2, ['#8bd8ff', '#ffffff'], { noPop: true, big: eatChain >= 4 }); state = 'gulp'; stT = 0.5;
             c.x = Math.round(c.x); c.y = Math.round(c.y);
           } else { state = 'dying'; stT = 1.8; api.sfx.die(); api.vibrate(200); return; }
         }
@@ -136,7 +136,7 @@ Arcade.register({
         if (tx >= 0 && tx < COLS && dots[ty][tx] && Math.abs(mouse.x - tx) < 0.4 && Math.abs(mouse.y - ty) < 0.4) {
           const big = dots[ty][tx] === 2; dots[ty][tx] = 0; dotsLeft--; eaten++;
           if (big) {
-            addScore(50); fright = true; frightT = Math.max(1.5, 7 - level * 0.8); eatChain = 0; api.sfx.power();
+            addScore(50); fright = true; frightT = Math.max(1.5, 7 - level * 0.8); eatChain = 0; api.sfx.power(); api.fx.ring(mouse.x * T + T / 2, OY + mouse.y * T + T / 2, '#ffd23b', 40);
             for (const c of cats) if (c.st !== 'eyes' && c.st !== 'enter') { c.fr = true; if (c.st === 'active') c.dir = [-c.dir[0], -c.dir[1]]; }
           } else { addScore(10); if (eaten % 2) api.sfx.chomp(eaten % 4 === 1); }
           if (eaten === 70 || eaten === 170) bonus = { t: 9, pts: 100 * Math.min(8, level) + 100 };

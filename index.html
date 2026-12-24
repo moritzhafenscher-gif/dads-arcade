@@ -12,17 +12,25 @@
   [hidden] { display:none !important; }
 
   /* ---------- menu ---------- */
-  #menu { height:100%; overflow-y:auto; padding:18px 14px 30px; }
+  #menu { position:relative; height:100%; overflow-y:auto; padding:18px 14px 30px; }
+  #sky { position:fixed; inset:0; width:100%; height:100%; image-rendering:pixelated; pointer-events:none; }
+  #menu > :not(#sky) { position:relative; }
+  #menu h1 canvas { filter:drop-shadow(0 0 10px #ff3b6b); animation:throb 2.4s ease-in-out infinite; }
+  @keyframes throb { 50% { transform:scale(1.045); filter:drop-shadow(0 0 20px #ffd23b); } }
+  .stars { color:var(--accent); font-size:17px; letter-spacing:3px; line-height:1; }
+  .stars i { font-style:normal; color:#3a345e; }
+  #total { text-align:center; margin:-8px 0 14px; font-weight:bold; font-size:17px; color:var(--accent); letter-spacing:1px; }
   #menu h1 { margin:10px 0 6px; text-align:center; line-height:0; }
   #menu h1 canvas { width:min(100%, 340px); height:auto; image-rendering:pixelated; }
   #menu .sub { text-align:center; color:var(--dim); font-size:15px; margin-bottom:16px; }
   #list { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-  .card { background:var(--panel); border:2px solid var(--line); border-radius:14px; padding:10px; text-align:left; cursor:pointer; min-height:150px; display:flex; flex-direction:column; gap:6px; }
+  .card { background:rgba(20,17,39,.88); box-shadow:0 0 14px color-mix(in srgb, var(--c, #3bc8ff) 45%, transparent); border:2px solid var(--c, var(--line)); border-radius:14px; padding:10px; text-align:left; cursor:pointer; min-height:150px; display:flex; flex-direction:column; gap:6px; }
   .card:active { transform:scale(.97); border-color:var(--accent); }
   .card canvas { width:100%; aspect-ratio: 16/10; border-radius:8px; background:#000; image-rendering:pixelated; }
   .card canvas.name { width:auto; max-width:100%; height:14px; aspect-ratio:auto; background:none; border-radius:0; image-rendering:pixelated; align-self:flex-start; }
   .card .best { font-size:13px; font-weight:bold; letter-spacing:1px; color:var(--accent); }
-  #menuFoot { display:flex; justify-content:center; margin-top:18px; }
+  .ver { text-align:center; margin-top:12px; color:var(--dim); font-size:13px; }
+  #menuFoot { display:flex; justify-content:center; gap:10px; margin-top:18px; }
   .pill { background:var(--panel); border:2px solid var(--line); border-radius:999px; padding:12px 22px; font-size:17px; font-weight:bold; }
 
   /* ---------- game screen ---------- */
@@ -32,6 +40,23 @@
   #gTitle { flex:1; text-align:center; font-weight:bold; font-size:18px; color:var(--accent); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #stage { position:relative; flex:none; display:flex; justify-content:center; background:#000; }
   #cv { display:block; touch-action:none; }
+  #stage::after { content:''; position:absolute; inset:0; pointer-events:none; background:radial-gradient(ellipse at center, transparent 62%, rgba(0,0,0,.42) 100%); }
+  #intro { position:fixed; inset:0; z-index:40; background:#000; touch-action:none; }
+  #intro canvas { width:100%; height:100%; image-rendering:pixelated; }
+  .top { list-style:none; margin:0; padding:0; width:min(100%, 280px); font-size:19px; font-weight:bold; }
+  .top li { display:flex; gap:10px; padding:4px 10px; border-radius:8px; }
+  .top li b { flex:1; text-align:left; white-space:pre; } .top li em { font-style:normal; }
+  .top li.me { background:#2a2008; color:var(--accent); animation:blink .5s steps(2) 8; }
+  @keyframes blink { 50% { background:#5a4410; } }
+  .maps { display:grid; grid-template-columns:1fr 1fr; gap:8px; width:min(100%, 340px); }
+  #overlay .maps button { min-width:0; padding:10px 6px; font-size:15px; display:flex; flex-direction:column; align-items:center; gap:2px; }
+  .maps b { font-size:22px; }
+  .letters { display:flex; gap:10px; }
+  .letters div { display:flex; flex-direction:column; align-items:center; gap:4px; }
+  .letters b { font-size:38px; width:54px; height:44px; white-space:pre; }
+  #overlay .letters button { min-width:54px; width:54px; padding:8px 0; }
+  #overlay .row.small button { min-width:120px; padding:9px 12px; font-size:15px; }
+  #overlay h2 { text-shadow:0 0 14px currentColor; }
   #overlay { position:fixed; z-index:20; inset:0; overflow:auto; display:flex; flex-direction:column; align-items:center; justify-content:safe center; gap:14px; background:rgba(5,4,15,.97); text-align:center; padding:20px; }
   @media (orientation: landscape) { #overlay { position:fixed; z-index:20; gap:10px; } }
   #overlay h2 { margin:0; font-size:32px; color:var(--hot); letter-spacing:2px; }
@@ -84,10 +109,13 @@
 </head>
 <body>
   <div id="menu">
+    <canvas id="sky"></canvas>
     <h1 id="logo" aria-label="Dad's Arcade"></h1>
     <div class="sub">Tap a game to play</div>
+    <div id="total"></div>
     <div id="list"></div>
-    <div id="menuFoot"><button class="pill" id="soundBtn">Sound: ON</button></div>
+    <div id="menuFoot"><button class="pill" id="soundBtn">Sound: ON</button><button class="pill" id="musicBtn">Musik: ON</button></div>
+    <div class="ver">Version 2.0</div>
   </div>
 
   <div id="game" hidden>
@@ -105,6 +133,7 @@
   </div>
 
   <script src="engine.js"></script>
+  <script src="show.js"></script>
   <script src="games/hop.js"></script>
   <script src="games/girder.js"></script>
   <script src="games/swarm.js"></script>

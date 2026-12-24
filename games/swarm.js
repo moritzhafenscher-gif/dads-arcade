@@ -38,7 +38,9 @@ Arcade.register({
     const stars = Array.from({ length: 70 }, () => ({ x: Math.random() * W, y: Math.random() * H, v: 20 + Math.random() * 60, c: api.pick(['#fff', '#ffd23b', '#3bc8ff', '#ff6bd8', '#6bff9a']) }));
 
     let score = 0, lives = 3, stage = 0, best = api.best, clock = 0, extra = [15000, 50000];
-    let ship, shots, ebul, foes, booms, divT, spawnQ, stageT, deadT, sway = 0, msg = '', msgT = 0, form = 0, challenge = false, hits = 0, note = '', noteT = 0;
+    let ship, shots, ebul, foes, booms, divT, spawnQ, stageT, deadT, sway = 0, msg = '', msgT = 0, form = 0, challenge = false, hits = 0, note = '', noteT = 0, caps = [], tripleT = 0, rapidT = 0, shield = false;
+    const CAPS = { T: ['#ff6ba8', 'DREIFACH!'], R: ['#ffd23b', 'TURBO!'], S: ['#3bc8ff', 'SCHUTZSCHILD!'] };
+    function take(k) { api.sfx.power(); api.fx.shout(CAPS[k][1], CAPS[k][0]); if (k === 'T') tripleT = 10; else if (k === 'R') rapidT = 10; else shield = true; }
 
     function slotPos(e) {
       const breathe = 1 + 0.07 * Math.sin(clock * 1.6);
@@ -98,7 +100,7 @@ Arcade.register({
 
     return {
       get score() { return score; },
-      get dbg() { return { ship, foes, form, challenge, goto(n) { stage = n - 1; newStage(); } }; },
+      get dbg() { return { ship, foes, form, challenge, shots, caps, take, goto(n) { stage = n - 1; newStage(); } }; },
       update(dt) {
         clock += dt; stageT += dt; sway += dt * 0.9; if (msgT > 0) msgT -= dt;
         for (const s of stars) { s.y += s.v * dt; if (s.y > H) { s.y = 0; s.x = Math.random() * W; } }
@@ -109,7 +111,9 @@ Arcade.register({
           const mv = (I.held.right ? 1 : 0) - (I.held.left ? 1 : 0);
           ship.x = api.clamp(ship.x + mv * 100 * dt, 8, W - 8);
           ship.cool -= dt;
-          if (I.held.a && ship.cool <= 0 && shots.length < 2) { shots.push({ x: ship.x, y: PY - 6 }); ship.cool = 0.18; api.sfx.shoot(); }
+          if (tripleT > 0) tripleT -= dt; if (rapidT > 0) rapidT -= dt;
+          const limit = (rapidT > 0 ? 5 : 2) * (tripleT > 0 ? 3 : 1);
+          if (I.held.a && ship.cool <= 0 && shots.length < limit) { for (const vx of tripleT > 0 ? [-55, 0, 55] : [0]) shots.push({ x: ship.x, y: PY - 6, vx }); ship.cool = rapidT > 0 ? 0.09 : 0.18; api.sfx.shoot(); }
         } else {
           deadT -= dt;
           if (deadT <= 0) {
@@ -117,7 +121,9 @@ Arcade.register({
             if (!foes.some(e => e.st === 'dive')) resetShip();
           }
         }
-        for (const s of shots) s.y -= 320 * dt;
+        for (const s of shots) { s.y -= 320 * dt; s.x += (s.vx || 0) * dt; }
+        for (const c of caps) { c.y += 55 * dt; if (ship.alive && Math.abs(c.x - ship.x) < 11 && Math.abs(c.y - PY) < 9) { c.gone = true; take(c.k); } }
+        caps = caps.filter(c => !c.gone && c.y < H + 8);
         shots = shots.filter(s => s.y > -8);
         // foes
         const allIn = spawnQ.every(q => q.done) && foes.every(e => e.st === 'form' || e.st === 'dive' || e.st === 'toSlot');
@@ -172,6 +178,8 @@ Arcade.register({
               if (e.hp <= 0) {
                 e.dead = true; const k = kinds[e.kind]; addScore(e.st === 'dive' ? (e.kind === 'boss' ? 400 : k.pts * 2) : k.pts);
                 boom(e.x, e.y, e.kind === 'boss'); api.sfx[e.kind === 'boss' ? 'boom' : 'small']();
+                api.fx.hit(e.x, e.y, e.kind === 'boss' ? ['#9a5cff', '#d2b8ff'] : e.kind === 'wasp' ? ['#ff7a1f', '#ffc27a'] : ['#35e0d0', '#c8fff8'], { big: e.kind === 'boss' });
+                if (caps.length < 2 && (e.kind === 'boss' || Math.random() < 0.05)) caps.push({ x: e.x, y: e.y, k: api.pick(['T', 'R', 'S']) });
               } else api.sfx.clang();
             }
           }
@@ -205,7 +213,9 @@ Arcade.register({
           if (k < 0.3) { api.disc(ctx, bx, by, Math.max(1, r), '#ffe24a'); api.disc(ctx, bx, by, Math.max(0, r - 3), '#ffffff'); }
           for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6 + (i % 2) * 0.2, d = r * (i % 2 ? 1 : 0.6); ctx.fillStyle = i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#ffb020' : '#ff3b3b'; const sz = k < 0.6 && i % 2 ? 2 : 1; ctx.fillRect(Math.round(bx + Math.cos(a) * d), Math.round(by + Math.sin(a) * d), sz, sz); }
         }
+        for (const c of caps) { const x = Math.round(c.x), y = Math.round(c.y); api.disc(ctx, x, y, 6, Math.floor(clock * 8) % 2 ? '#ffffff' : CAPS[c.k][0]); api.disc(ctx, x, y, 4, CAPS[c.k][0]); api.text(ctx, c.k, x, y - 3, '#000000', 7, 'center'); }
         if (ship.alive) api.spr(ctx, shipS, ship.x - 6, PY - 5);
+        if (ship.alive && shield) { ctx.fillStyle = '#3bc8ff'; for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2 + clock * 2; ctx.fillRect(Math.round(ship.x + Math.cos(a) * 11), Math.round(PY + Math.sin(a) * 9), 1, 1); } }
         // HUD
         api.text(ctx, 'SCORE', 4, 1, '#35e0d0'); api.text(ctx, api.pad(score), 4, 10, '#fff');
         api.text(ctx, 'BEST', W - 4, 1, '#ff8a1f', 8, 'right'); api.text(ctx, api.pad(Math.max(best, score)), W - 4, 10, '#fff', 8, 'right');
@@ -218,6 +228,8 @@ Arcade.register({
     };
     function killShip() {
       if (!ship.alive) return;
+      if (shield) { shield = false; api.sfx.clang(); api.fx.ring(ship.x, PY, '#3bc8ff', 30); api.fx.shake(4); return; }
+      tripleT = rapidT = 0;
       ship.alive = false; lives--; deadT = 2.2; boom(ship.x, PY, true); api.sfx.boom(); api.sfx.die(); api.vibrate(200); ebul = [];
     }
   },

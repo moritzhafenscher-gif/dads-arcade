@@ -22,7 +22,9 @@ Arcade.register({
       ['22222222222222', '#............#', '#.##########.#', '#.#........#.#', '#.#.222222.#.#', '#.#........#.#', '#.##########.#'],
     ];
     let score = 0, balls = 3, level = 0, best = api.best, clock = 0;
-    let bricks, pad, ball, hits, wait, flash;
+    let bricks, pad, ball, balls_, hits, wait, flash, drops = [], lasers = [], wideT = 0, fireT = 0, laserT = 0, laserCool = 0;
+    // capsules that fall out of broken bricks
+    const POWERS = { W: ['#3bc8ff', 'BREIT!'], M: ['#ff6ba8', 'MULTIBALL!'], F: ['#ff8a1f', 'FEUERBALL!'], L: ['#6bff9a', 'LASER!'], '+': ['#ffd23b', 'EXTRA BALL!'] };
 
     function newLevel() {
       level++; bricks = [];
@@ -31,19 +33,37 @@ Arcade.register({
       serve();
     }
     function serve() {
-      pad = pad || { x: W / 2, w: 30 }; pad.w = 30; hits = 0;
-      ball = { x: pad.x, y: PY - 4, vx: 0, vy: 0, sp: 122 + level * 9, stuck: true }; wait = 1.4;
+      pad = pad || { x: W / 2, w: 30 }; pad.w = 30; hits = 0; drops = []; lasers = []; wideT = fireT = laserT = 0;
+      ball = { x: pad.x, y: PY - 4, vx: 0, vy: 0, sp: 122 + level * 9, stuck: true }; balls_ = [ball]; wait = 1.4;
     }
     newLevel();
-    function setSpeed(s) { const k = s / ball.sp; ball.sp = s; ball.vx *= k; ball.vy *= k; }
-    function bump(extra) { setSpeed(Math.min(260, ball.sp + extra)); }
+    function bump(extra) { for (const q of balls_) { const s = Math.min(260, q.sp + extra), k = s / q.sp; q.sp = s; q.vx *= k; q.vy *= k; } }
+    function breakBrick(b, dmg) {
+      b.hp -= dmg;
+      if (b.hp > 0) { api.sfx.clang(); api.fx.burst(b.x + BW / 2, b.y + 3, '#d8e0f0', 5, 50); return; }
+      b.alive = false; score += (b.silver ? 15 : ROWP[b.r]) * (level > 2 ? 2 : 1); hits++;
+      api.fx.hit(b.x + BW / 2, b.y + 3, b.silver ? ['#f0f4ff', '#a8b0c0'] : [ROWC[b.r][0], ROWC[b.r][1]], { noPop: true, n: 9 });
+      api.sfx.ding(440 + (4 - b.r) * 110);
+      if (hits % 8 === 0) { bump(14); api.sfx.swoosh(); }
+      if (drops.length < 2 && (hits === 3 || Math.random() < 0.11)) { const r = Math.random(), k = r < 0.27 ? 'M' : r < 0.5 ? 'W' : r < 0.72 ? 'F' : r < 0.95 ? 'L' : '+'; drops.push({ x: b.x + BW / 2, y: b.y, k }); }
+    }
+    function grab(k) {
+      api.sfx.power(); api.fx.shout(POWERS[k][1], POWERS[k][0]); score += 50;
+      if (k === 'W') wideT = 14;
+      else if (k === 'F') fireT = 7;
+      else if (k === 'L') laserT = 9;
+      else if (k === '+') balls++;
+      else { const src = balls_.find(q => !q.stuck) || balls_[0]; if (src.stuck) return; for (const turn of [-0.5, 0.5]) { if (balls_.length >= 7) break; const a = Math.atan2(src.vx, -src.vy) + turn; balls_.push({ x: src.x, y: src.y, sp: src.sp, vx: Math.sin(a) * src.sp, vy: -Math.abs(Math.cos(a) * src.sp), stuck: false }); } }
+    }
 
     return {
       get score() { return score; },
-      get dbg() { return { ball, pad, bricks, walls: WALLS, goto(n) { level = n - 1; newLevel(); } }; },
+      get dbg() { return { ball, pad, bricks, balls: balls_, drops, walls: WALLS, grab, goto(n) { level = n - 1; newLevel(); } }; },
       update(dt) {
         clock += dt; if (flash > 0) flash -= dt;
         const I = api.input;
+        if (wideT > 0) wideT -= dt; if (fireT > 0) fireT -= dt; if (laserT > 0) laserT -= dt;
+        pad.w += ((wideT > 0 ? 50 : 30) - pad.w) * Math.min(1, dt * 12);
         const min = WALL + pad.w / 2, max = W - WALL - pad.w / 2;
         if (I.slider !== null) pad.x += (api.clamp(WALL + I.slider * (W - 2 * WALL), min, max) - pad.x) * Math.min(1, dt * 25);
         pad.x += ((I.held.right ? 1 : 0) - (I.held.left ? 1 : 0)) * 170 * dt;
@@ -53,34 +73,44 @@ Arcade.register({
           if (wait <= 0 || I.pressed.a || I.pressed.up || I.taps.length) { ball.stuck = false; const a = api.rnd(-0.5, 0.5); ball.vx = Math.sin(a) * ball.sp; ball.vy = -Math.cos(a) * ball.sp; api.sfx.swoosh(); api.sfx.blip(); }
           return;
         }
-        const n = Math.ceil(ball.sp * dt / 2);
-        for (let i = 0; i < n; i++) {
-          ball.x += ball.vx * dt / n; ball.y += ball.vy * dt / n;
-          if (ball.x < WALL + 2) { ball.x = WALL + 2; ball.vx = Math.abs(ball.vx); api.sfx.bounce(220); }
-          if (ball.x > W - WALL - 2) { ball.x = W - WALL - 2; ball.vx = -Math.abs(ball.vx); api.sfx.bounce(220); }
-          if (ball.y < TOP + 2) { ball.y = TOP + 2; ball.vy = Math.abs(ball.vy); api.sfx.bounce(220); }
-          // paddle
-          if (ball.vy > 0 && ball.y > PY - 3 && ball.y < PY + 3 && Math.abs(ball.x - pad.x) < pad.w / 2 + 2) {
-            const off = api.clamp((ball.x - pad.x) / (pad.w / 2), -1, 1), a = off * 1.05;
-            ball.vx = Math.sin(a) * ball.sp; ball.vy = -Math.cos(a) * ball.sp; ball.y = PY - 3;
-            api.sfx.bounce(330 + Math.abs(off) * 220);
-          }
-          // bricks
-          for (const b of bricks) {
-            if (!b.alive) continue;
-            if (ball.x + 2 > b.x && ball.x - 2 < b.x + BW && ball.y + 2 > b.y && ball.y - 2 < b.y + BH) {
-              b.hp--; if (b.hp <= 0) { b.alive = false; score += (b.silver ? 15 : ROWP[b.r]) * (level > 2 ? 2 : 1); hits++; }
-              const ox = Math.min(ball.x + 2 - b.x, b.x + BW - (ball.x - 2)), oy = Math.min(ball.y + 2 - b.y, b.y + BH - (ball.y - 2));
-              if (ox < oy) { ball.vx = -ball.vx; ball.x += Math.sign(ball.vx) * ox; } else { ball.vy = -ball.vy; ball.y += Math.sign(ball.vy) * oy; } // push out, so one touch is one hit
-              if (b.alive) api.sfx.clang(); else api.sfx.ding(440 + (4 - b.r) * 110);
-              if (hits % 8 === 0) { bump(14); api.sfx.swoosh(); }
-              break;
+        for (const q of balls_) {
+          const n = Math.ceil(q.sp * dt / 2);
+          for (let i = 0; i < n; i++) {
+            q.x += q.vx * dt / n; q.y += q.vy * dt / n;
+            if (q.x < WALL + 2) { q.x = WALL + 2; q.vx = Math.abs(q.vx); api.sfx.bounce(220); }
+            if (q.x > W - WALL - 2) { q.x = W - WALL - 2; q.vx = -Math.abs(q.vx); api.sfx.bounce(220); }
+            if (q.y < TOP + 2) { q.y = TOP + 2; q.vy = Math.abs(q.vy); api.sfx.bounce(220); }
+            // paddle
+            if (q.vy > 0 && q.y > PY - 3 && q.y < PY + 3 && Math.abs(q.x - pad.x) < pad.w / 2 + 2) {
+              const off = api.clamp((q.x - pad.x) / (pad.w / 2), -1, 1), a = off * 1.05;
+              q.vx = Math.sin(a) * q.sp; q.vy = -Math.cos(a) * q.sp; q.y = PY - 3;
+              api.sfx.bounce(330 + Math.abs(off) * 220);
+            }
+            // bricks
+            for (const b of bricks) {
+              if (!b.alive) continue;
+              if (q.x + 2 > b.x && q.x - 2 < b.x + BW && q.y + 2 > b.y && q.y - 2 < b.y + BH) {
+                if (fireT > 0) { breakBrick(b, 2); continue; } // the fireball ploughs straight through
+                breakBrick(b, 1);
+                const ox = Math.min(q.x + 2 - b.x, b.x + BW - (q.x - 2)), oy = Math.min(q.y + 2 - b.y, b.y + BH - (q.y - 2));
+                if (ox < oy) { q.vx = -q.vx; q.x += Math.sign(q.vx) * ox; } else { q.vy = -q.vy; q.y += Math.sign(q.vy) * oy; } // push out, so one touch is one hit
+                break;
+              }
             }
           }
+          if (fireT > 0) api.fx.burst(q.x, q.y, ['#ff8a1f', '#ffe24a'], 2, 25, 40);
         }
-        if (ball.y > H + 6) {
+        // laser cannons on the paddle
+        if (laserT > 0 && (laserCool -= dt) <= 0) { laserCool = 0.32; lasers.push({ x: pad.x - pad.w / 2 + 3, y: PY - 2 }, { x: pad.x + pad.w / 2 - 3, y: PY - 2 }); api.sfx.pew(); }
+        for (const l of lasers) { l.y -= 260 * dt; const b = bricks.find(b => b.alive && l.x >= b.x && l.x < b.x + BW && l.y >= b.y && l.y < b.y + BH); if (b) { l.gone = true; breakBrick(b, 1); } }
+        lasers = lasers.filter(l => !l.gone && l.y > TOP);
+        for (const d of drops) { d.y += 52 * dt; if (d.y > PY - 6 && d.y < PY + 8 && Math.abs(d.x - pad.x) < pad.w / 2 + 7) { d.gone = true; grab(d.k); } }
+        drops = drops.filter(d => !d.gone && d.y < H + 8);
+        balls_ = balls_.filter(q => q.y <= H + 6);
+        if (balls_.length) ball = balls_[0];
+        else {
           balls--; api.vibrate(150);
-          if (balls <= 0) { api.over(score); return; }
+          if (balls <= 0) { balls_ = [ball]; api.over(score); return; }
           api.sfx.die(); serve();
         }
         if (!bricks.some(b => b.alive)) { api.sfx.win(); flash = 1; newLevel(); }
@@ -98,7 +128,10 @@ Arcade.register({
         const pw = Math.round(pad.w), px = Math.round(pad.x - pw / 2);
         api.box(ctx, px, PY, pw, 5, '#c8ccd8', '#ffffff', '#5a5e70', '#101018');
         api.box(ctx, px, PY, 5, 5, '#ff8a1f', '#ffd0a0', '#a84a00', null); api.box(ctx, px + pw - 5, PY, 5, 5, '#ff8a1f', '#ffd0a0', '#a84a00', null);
-        api.disc(ctx, ball.x, ball.y, 3, '#ffe04a'); ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(ball.x) - 1, Math.round(ball.y) - 1, 2, 2);
+        for (const q of balls_) { api.disc(ctx, q.x, q.y, fireT > 0 ? 4 : 3, fireT > 0 ? '#ff5a1f' : '#ffe04a'); ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(q.x) - 1, Math.round(q.y) - 1, 2, 2); }
+        for (const l of lasers) { ctx.fillStyle = '#6bff9a'; ctx.fillRect(Math.round(l.x) - 1, Math.round(l.y) - 5, 2, 6); }
+        if (laserT > 0) for (const x of [px + 1, px + pw - 3]) { ctx.fillStyle = '#6bff9a'; ctx.fillRect(x, PY - 3, 2, 3); }
+        for (const d of drops) { const x = Math.round(d.x), y = Math.round(d.y); api.box(ctx, x - 7, y - 4, 14, 9, POWERS[d.k][0], '#ffffff', '#202030', '#000000'); api.text(ctx, d.k, x, y - 3, '#000000', 7, 'center'); }
         api.text(ctx, api.pad(score, 4), 6, 4, '#fff', 14); api.text(ctx, 'HI ' + api.pad(Math.max(best, score), 4), W - 6, 4, '#ffd23b', 8, 'right');
         api.text(ctx, 'BALLS ' + balls, W - 6, 16, '#3bc8ff', 8, 'right');
         api.text(ctx, 'LEVEL ' + level, W / 2, 10, '#ff6bd8', 8, 'center');

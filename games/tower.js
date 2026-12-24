@@ -84,13 +84,13 @@ Arcade.register({
     const star = [api.sprite(['..s..', '..s..', 'sswss', '..s..', '..s..'], { s: '#c8d0e8', w: '#5a6078' }), api.sprite(['s...s', '.s.s.', '..w..', '.s.s.', 's...s'], { s: '#c8d0e8', w: '#5a6078' })];
 
     let score = 0, lives = 3, floor = 1, loop = 0, best = api.best, clock = 0;
-    let P, foes, knives, boss, camX, dir, spawnT, timeLeft, state, stT, popups;
+    let P, foes, knives, boss, camX, dir, spawnT, timeLeft, state, stT, popups, waves = [];
 
     function startFloor() {
       dir = floor % 2 ? -1 : 1;
       const sx = dir < 0 ? L - 60 : 60;
-      P = { x: sx, jy: 0, vj: 0, vx: 0, face: dir, crouch: false, att: null, inv: 1, energy: 100, grab: 0, lastShake: 0, walkT: 0, walkDir: 0, walkedAt: -1 };
-      foes = []; knives = []; popups = [];
+      P = { x: sx, jy: 0, vj: 0, vx: 0, face: dir, crouch: false, att: null, inv: 1, energy: 100, streak: 0, power: 0, grab: 0, lastShake: 0, walkT: 0, walkDir: 0, walkedAt: -1 };
+      foes = []; knives = []; popups = []; waves = [];
       const bc = BOSS_COL[(floor - 1) % 5];
       boss = { x: dir < 0 ? 46 : L - 46, hp: 4 + floor * 2 + loop * 4, max: 4 + floor * 2 + loop * 4, st: 'idle', t: 0, h: 'high', face: -dir, active: false, col: bc, dead: 0, style: STYLES[(floor - 1) % 5], name: BOSS_NAME[(floor - 1) % 5], jy: 0, cd: 0.6, throws: 0, shown: 0, combo: 0, comboT: 0 };
       boss.move = nextMove(boss);
@@ -102,7 +102,7 @@ Arcade.register({
     const pop = (x, y, s) => popups.push({ x, y, s, t: 0 });
     function hurt(dmg) {
       if (P.inv > 0 || state !== 'play') return;
-      P.energy -= dmg; P.inv = 0.7; api.sfx.smack(); api.sfx.hurt(); api.vibrate(60);
+      P.energy -= dmg; P.inv = 0.7; P.streak = 0; api.sfx.smack(); api.sfx.hurt(); api.vibrate(60);
     }
     function spawn() {
       const front = Math.random() < 0.6, side = front ? dir : -dir;
@@ -144,6 +144,7 @@ Arcade.register({
         if (I.pressed.a || I.pressed.b) {
           P.att = { type: I.pressed.b ? 'kick' : 'punch', t: 0, dur: I.pressed.b ? 0.32 : 0.22 };
           api.sfx.swoosh(); api.sfx[I.pressed.b ? 'hiyah' : 'yah']();
+          if (P.power > 0) { waves.push({ x: P.x + P.face * 14, y: P.jy, d: P.face, t: 0.75 }); api.sfx.warp(); }
         } else if (ground && I.pressed.up) { P.vj = 175; P.jy = 0.1; P.vx = (mv || (clock - P.walkedAt < 0.25 ? P.walkDir : 0)) * 62; P.crouch = false; api.sfx.jump(); }
         else if (ground && !P.crouch && mv) { P.x += mv * 62 * dt; P.walkT += dt; P.walkDir = mv; P.walkedAt = clock; }
       }
@@ -179,7 +180,7 @@ Arcade.register({
             f.hp--; P.att.done = true;
             if (f.hp <= 0) {
               const pts = f.type === 'knife' ? 500 : f.type === 'imp' ? 200 : 100;
-              score += pts; pop(f.x, GY - 34, pts); f.st = 'fly'; f.dying = 0.8; f.face = f.x < P.x ? -1 : 1; api.sfx.smack(); api.sfx.oof();
+              score += pts; pop(f.x, GY - 34, pts); f.st = 'fly'; f.dying = 0.8; f.face = f.x < P.x ? -1 : 1; api.sfx.smack(); api.sfx.oof(); api.fx.hit(f.x - camX, GY - 18, ['#ffd23b', '#ffffff'], { noPop: true }); charge();
             } else { f.x += (f.x < P.x ? -1 : 1) * 10; api.sfx.smack(); }
           }
         }
@@ -239,17 +240,35 @@ Arcade.register({
       if (box && (b.st === 'guard' || b.counter) && b.st !== 'stun' && b.x > box.x0 - 7 && b.x < box.x1 + 7) { P.att.done = true; api.sfx.clang(); }
       else if (box && b.st !== 'stun' && b.jy < 14 && b.x > box.x0 - 7 && b.x < box.x1 + 7) {
         P.att.done = true; b.hp--; b.jy = 0; b.counter = false; b.comboT = 1.3;
-        if (++b.combo >= 2) { b.combo = 0; set('guard', 0.4); } else set('stun', 0.3); // two hits in a row and the guardian blocks, then strikes back api.sfx.smack(); api.sfx[P.att.type === 'kick' ? 'kick' : 'punch'](); api.sfx.oof();
-        if (b.hp <= 0) {
-          b.dead = 1; const pts = 2000 * floor; score += pts; pop(b.x, GY - 40, pts); api.sfx.boom(); api.sfx.roar();
-          state = 'clear'; stT = 3.5; const bonus = Math.floor(timeLeft) * 20 + Math.floor(P.energy) * 10; score += bonus; P.bonus = bonus; api.sfx.win();
-        }
+        if (++b.combo >= 2) { b.combo = 0; set('guard', 0.4); } else set('stun', 0.3); // two hits in a row and the guardian blocks, then strikes back
+        api.sfx.smack(); api.sfx[P.att.type === 'kick' ? 'kick' : 'punch'](); api.sfx.oof(); api.fx.hit(b.x - camX, GY - 24, ['#ffd23b', '#ffffff'], { noPop: true }); charge();
+        if (b.hp <= 0) beaten(b);
       }
+    }
+    function beaten(b) {
+      b.dead = 1; const pts = 2000 * floor; score += pts; pop(b.x, GY - 40, pts); api.sfx.boom(); api.sfx.roar(); api.fx.hit(b.x - camX, GY - 20, ['#ff3b6b', '#ffd23b'], { big: true, noPop: true }); api.fx.shout('K.O.!', '#ff3b6b');
+      state = 'clear'; stT = 3.5; const bonus = Math.floor(timeLeft) * 20 + Math.floor(P.energy) * 10; score += bonus; P.bonus = bonus; api.sfx.win();
+    }
+    // six hits without getting hurt wake the dragon: every strike then throws a wave
+    function charge() {
+      if (P.power > 0) return;
+      if (++P.streak >= 6) { P.streak = 0; P.power = 8; api.sfx.gong(); api.sfx.roar(); api.fx.shout('DRACHENKRAFT!', '#ffd23b'); }
+    }
+    function updateWaves(dt) {
+      if (P.power > 0) P.power -= dt;
+      const b = boss;
+      for (const w of waves) {
+        w.x += w.d * 170 * dt; w.t -= dt;
+        for (const f of foes) if (f.st !== 'fly' && Math.abs(f.x - w.x) < 10) { const pts = 200; score += pts; pop(f.x, GY - 34, pts); f.st = 'fly'; f.dying = 0.8; f.face = w.d; api.sfx.smack(); api.fx.hit(f.x - camX, GY - 16, ['#ffb03a', '#ffffff'], { noPop: true }); }
+        knives = knives.filter(k => Math.abs(k.x - w.x) >= 9);
+        if (!b.dead && b.active && !w.boss && Math.abs(b.x - w.x) < 12) { w.boss = true; w.t = 0; b.hp--; api.sfx.punch(); api.fx.hit(b.x - camX, GY - 24, ['#ffb03a', '#ffffff'], { big: true, noPop: true }); if (b.hp <= 0) beaten(b); }
+      }
+      waves = waves.filter(w => w.t > 0);
     }
 
     return {
       get score() { return score; },
-      get dbg() { return { P, foes, knives, boss, state, goto(n) { floor = n; startFloor(); state = 'play'; stT = 0; } }; },
+      get dbg() { return { P, foes, knives, boss, state, waves, charge, goto(n) { floor = n; startFloor(); state = 'play'; stT = 0; } }; },
       update(dt) {
         clock += dt;
         for (const p of popups) p.t += dt; popups = popups.filter(p => p.t < 1);
@@ -262,7 +281,7 @@ Arcade.register({
           spawnT -= dt;
           if (spawnT <= 0 && !boss.active && foes.length < 5 + loop) { spawn(); spawnT = Math.max(0.5, api.rnd(0.9, 2.1) - floor * 0.1 - loop * 0.2); }
         }
-        updatePlayer(dt); updateFoes(dt); updateBoss(dt);
+        updatePlayer(dt); updateFoes(dt); updateBoss(dt); updateWaves(dt);
         camX += (api.clamp(P.x - W / 2 + dir * 30, 0, L - W) - camX) * Math.min(1, dt * 5);
       },
       draw(ctx) {
@@ -289,6 +308,11 @@ Arcade.register({
           const c = f.type === 'grab' ? GRAB : f.type === 'knife' ? KNIF : IMP;
           fighter(ctx, f.x + off, GY - f.jy, c, { face: f.face, small: f.type === 'imp', walk: f.walkT || 0, punch: f.st === 'hold' || (f.type === 'knife' && f.st === 'wind'), raise: f.type === 'knife' && f.st === 'wind' && f.h === 'high', fly: f.st === 'fly', crouch: f.type === 'knife' && f.st === 'wind' && f.h === 'low' });
         }
+        for (const w of waves) { // the dragon wave
+          const x = Math.round(w.x + off), y = GY - 16 - w.y;
+          for (let i = 0; i < 5; i++) { ctx.fillStyle = ['#ffffff', '#ffe24a', '#ffb03a', '#ff8a1f', '#ff3b3b'][i]; const h = 9 - i; ctx.fillRect(x - w.d * i * 4, y - h + Math.round(Math.sin(clock * 30 + i) * 2), 3, h * 2); }
+        }
+        if (P.power > 0) { for (let i = 0; i < 14; i++) { ctx.fillStyle = i % 2 ? '#ffd23b' : '#ff8a1f'; ctx.fillRect(Math.round(P.x + off - 9 + (i * 7 % 18)), Math.round(GY - P.jy - ((clock * 45 + i * 11) % 30)), 1, 3); } }
         if (!(P.inv > 0 && state === 'play' && Math.floor(clock * 20) % 2)) {
           const a = P.att, air = P.jy > 0;
           fighter(ctx, P.x + off, GY - P.jy, HERO, { face: P.face, crouch: P.crouch, walk: P.walkT, punch: a && a.type === 'punch' && a.t > 0.03 && a.t < 0.18, kick: a && a.type === 'kick' && a.t > 0.05 && a.t < 0.27, air, dead: state === 'dead', band: true });

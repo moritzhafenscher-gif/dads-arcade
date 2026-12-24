@@ -69,9 +69,9 @@ Arcade.register({
         for (const f of foes) {
           f.x += f.vx * dt; f.y += f.vy * dt;
           if (f.split && f.y >= f.split) { f.dead = true; const n = api.irnd(2, 3); for (let i = 0; i < n; i++) launchEnemy(f.x, f.y, true); continue; }
-          for (const b of blasts) { const r = blastR(b); if (r > 0 && Math.hypot(f.x - b.x, f.y - b.y) < r) { f.dead = true; score += 25 * mult(); explode(f.x, f.y, 10, false); api.sfx.small(); break; } }
+          for (const b of blasts) { const r = blastR(b); if (r > 0 && Math.hypot(f.x - b.x, f.y - b.y) < r) { f.dead = true; score += 25 * mult(); explode(f.x, f.y, 10, false); api.fx.hit(f.x, f.y, ['#ff8a1f', '#ffe24a']); api.sfx.small(); break; } }
           if (!f.dead && f.y >= GY - 2) {
-            f.dead = true; explode(f.x, GY - 4, 14, false); api.sfx.boom(); api.vibrate(80);
+            f.dead = true; explode(f.x, GY - 4, 14, false); api.fx.burst(f.x, GY - 4, ['#ff3b3b', '#ffb03a', '#ffffff'], 30, 110); api.fx.flash('#ff8a1f', 0.25); api.sfx.boom(); api.vibrate(80);
             for (const c of cities) if (c.alive && Math.abs(c.x - f.x) < 9) c.alive = false;
             for (const b of bases) if (b.alive && Math.abs(b.x - f.x) < 10) { b.alive = false; b.ammo = 0; }
           }

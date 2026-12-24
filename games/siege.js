@@ -22,7 +22,7 @@ Arcade.register({
       for (let x = 0; x < W; x++) { const y = 212 - Math.round(Math.sin(x / 31) * 7 + Math.sin(x / 11) * 2); g.fillStyle = '#0e1a20'; g.fillRect(x, y, 1, GROUND - y); }
       g.fillStyle = '#3a2410'; g.fillRect(0, GROUND, W, H - GROUND); g.fillStyle = '#5ab83a'; g.fillRect(0, GROUND, W, 1);
     });
-    let score = 0, lives = 3, wave = 0, best = api.best, clock = 0, extraGiven = false;
+    let score = 0, lives = 3, wave = 0, best = api.best, clock = 0, extraGiven = false, pierceT = 0;
     let aliens, dir, stepT, frame, beat, shot, bombs, ship, shipT, bunkers, pl, booms, state, stT;
 
     function makeBunkers() {
@@ -116,11 +116,11 @@ Arcade.register({
         }
         if (shot) {
           for (const a of live) if (shot.x > a.x - 1 && shot.x < a.x + 12 && shot.y > a.y - 1 && shot.y < a.y + 8) {
-            a.alive = false; addScore(KIND[a.kind].pts); booms.push({ x: a.x + 5, y: a.y + 4, t: 0 }); api.sfx.small(); api.sfx.ding(520); shot = null; break;
+            a.alive = false; addScore(KIND[a.kind].pts); booms.push({ x: a.x + 5, y: a.y + 4, t: 0 }); api.fx.hit(a.x + 5, a.y + 4, ['#ffb03a', '#ffffff']); api.sfx.small(); api.sfx.ding(520); if (pierceT <= 0) shot = null; break;
           }
         }
         if (shot && ship && Math.abs(shot.x - ship.x) < 9 && Math.abs(shot.y - 36) < 5) {
-          const pts = api.pick([50, 100, 150, 300]); addScore(pts); booms.push({ x: ship.x, y: 36, t: 0, pts }); api.sfx.boom(); api.sfx.coin(); ship = null; shot = null;
+          const pts = api.pick([50, 100, 150, 300]); addScore(pts); booms.push({ x: ship.x, y: 36, t: 0, pts }); api.fx.hit(ship.x, 36, ['#ff3b6b', '#ffffff'], { big: true, noPop: true }); api.sfx.boom(); api.sfx.coin(); ship = null; shot = null; pierceT = 9; api.sfx.power(); api.fx.shout('DURCHSCHUSS!', '#ffd23b');
         }
         if (shot && shot.y < 24) { booms.push({ x: shot.x, y: 26, t: 0.25 }); shot = null; }
         // mystery saucer

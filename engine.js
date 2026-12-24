@@ -144,6 +144,7 @@
       tune([523, 659, 784, 1047, 0, 784, 1047, 1319], 0.1, { vol: 0.1, echo: true });
       tune([262, 0, 330, 0, 392, 0, 523], 0.1, { type: 'triangle', vol: 0.16 });
     },
+    combo(n = 0) { const f = 523 * Math.pow(2, n / 6); tune([f, f * 1.26, f * 1.5, f * 2], 0.05, { vol: 0.1, echo: true }); },
     // warnings
     tick() { osc({ f: 1568, dur: 0.05, vol: 0.085 }); },
     bell(high) { osc({ f: high ? 1320 : 1100, dur: 0.14, type: 'triangle', vol: 0.11 }); },
@@ -322,9 +323,12 @@
   }
   addEventListener('resize', layout);
 
-  function makeApi(def) {
+  // the game's own sounds also drive shake, flashes and fireworks
+  const loudSfx = new Proxy(sfx, { get: (t, k) => (...args) => { if (window.Show) window.Show.heard(k, args); return t[k](...args); } });
+  const quiet = new Proxy({}, { get: () => () => { } });
+  function makeApi(def, preview) {
     return {
-      W: def.w, H: def.h, input, sfx, vibrate, sprite, spr: drawSpr, text, textWidth, pad, disc, line, poly, box, canvas,
+      W: def.w, H: def.h, input, sfx: preview ? quiet : loudSfx, fx: preview || !window.Show ? quiet : window.Show.fx, vibrate: preview ? () => { } : vibrate, sprite, spr: drawSpr, text, textWidth, pad, disc, line, poly, box, canvas,
       best: store.get('best_' + def.id, 0),
       rnd: (a, b) => a + Math.random() * (b - a),
       irnd: (a, b) => Math.floor(a + Math.random() * (b - a + 1)),
@@ -334,6 +338,23 @@
     };
   }
 
+  // games with several maps let you pick one, so nobody has to clear level 1 to see the rest
+  const MAPS = {
+    hop: ['Stadt', 'Breiter Fluss', 'Bahnhof', 'Autobahn bei Nacht'],
+    girder: ['Baustelle', 'Schiefe Balken', 'Foerderband', 'Funkenturm'],
+    tower: ['Bambushain', 'Sonnentempel', 'Schneepass', 'Kristallhoehle', 'Drachenpalast'],
+    maze: ['Ziegelkeller', 'Gartenlabyrinth', 'Violette Gaenge', 'Steinburg'],
+    bricks: ['Raute', 'Zinnen', 'Fluegel', 'Herz', 'Stahlband', 'Ring', 'Schachbrett', 'Kreuz', 'Kreis', 'Festung'],
+  };
+  function chooseMap() {
+    const id = cur.def.id, names = MAPS[id], last = store.get('map_' + id, 1);
+    cur.paused = true; cur.choosing = true;
+    showOverlay(`<h2 style="color:var(--cool)">WELCHE KARTE?</h2><div class="maps">${names.map((n, i) => `<button class="${i + 1 === last ? '' : 'alt'}" data-n="${i + 1}"><b>${i + 1}</b>${n}</button>`).join('')}</div>`);
+    $('overlay').querySelectorAll('.maps button').forEach(b => {
+      b.onclick = () => { const n = +b.dataset.n; store.set('map_' + id, n); cur.choosing = false; cur.paused = false; hideOverlay(); startOn(n); sfx.coin(); Show.music.play(id); };
+    });
+  }
+  function startOn(n) { if (n > 1) cur.inst.dbg.goto(n); cur.map = n; }
   function openGame(def, pushHash = true) {
     $('menu').hidden = true; $('game').hidden = false;
     $('gTitle').textContent = def.title;
@@ -349,7 +370,7 @@
     cur = { def, inst: null, buf: null, scan: null, paused: false, over: false };
     layout();
     restart();
-    if (pushHash) { try { location.hash = 'play-' + def.id; } catch (e) { /* ignore */ } }
+    if (pushHash) { if (MAPS[def.id]) chooseMap(); try { location.hash = 'play-' + def.id; } catch (e) { /* ignore */ } }
   }
   function restart() {
     hideOverlay();
@@ -357,11 +378,14 @@
     cur.over = false; cur.paused = false;
     cur.startBest = store.get('best_' + cur.def.id, 0);
     cur.inst = cur.def.create(makeApi(cur.def));
+    Show.reset(cur.def.w, cur.def.h);
+    Show.music.stop(); Show.music.play(cur.def.id);
+    if (cur.map) startOn(cur.map); // "play again" stays on the map you picked
     sfx.start();
   }
   function closeGame() {
     keepBest(); cur = null; pointers.clear(); recomputeTouch();
-    $('game').hidden = true; $('menu').hidden = false; renderMenu();
+    $('game').hidden = true; $('menu').hidden = false; renderMenu(); Show.music.play('menu');
   }
   function goMenu() { if (location.hash) history.back(); else closeGame(); }
   addEventListener('hashchange', () => {
@@ -369,17 +393,36 @@
     if (!cur.paused && !cur.over) { location.hash = 'play-' + cur.def.id; togglePause(true); } else closeGame();
   });
 
+  const table = (id) => store.get('top_' + id, store.get('best_' + id, 0) > 0 ? [['PAPA', store.get('best_' + id, 0)]] : []);
+  const tableHtml = (list, mine) => '<ol class="top">' + list.map((e, i) => `<li class="${i === mine ? 'me' : ''}"><span>${i + 1}.</span><b>${e[0]}</b><em>${e[1]}</em></li>`).join('') + '</ol>';
+  function armOverlay() { const o = $('overlay'); o.classList.add('wait'); setTimeout(() => o.classList.remove('wait'), 800); }
   function gameOver(score) {
     if (!cur || cur.over) return;
-    cur.over = true;
-    const key = 'best_' + cur.def.id, best = cur.startBest, isNew = score > best;
+    cur.over = true; Show.music.stop();
+    const id = cur.def.id, key = 'best_' + id, best = cur.startBest, isNew = score > best;
+    const list = table(id);
+    let mine = -1;
+    if (score > 0) {
+      let at = list.findIndex(e => score > e[1]); if (at < 0) at = list.length;
+      if (at < 5) { mine = at; list.splice(at, 0, [store.get('initials', 'PAPA'), score]); list.length = Math.min(5, list.length); store.set('top_' + id, list); }
+    }
     if (score > store.get(key, 0)) store.set(key, score);
     if (isNew) sfx.record(); else sfx.over();
-    showOverlay(`<h2>GAME OVER</h2><div class="big">Score ${score}</div>
-      <div class="big" style="color:var(--accent)">${isNew ? 'NEW HIGH SCORE!' : 'Best ' + best}</div>
-      <div class="row"><button id="again">Play again</button><button class="alt" id="toMenu">Menu</button></div>`);
-    $('again').onclick = restart; $('toMenu').onclick = goMenu;
-    const o = $('overlay'); o.classList.add('wait'); setTimeout(() => o.classList.remove('wait'), 800);
+    const stars = medals(id, Math.max(best, score));
+    const head = `<h2>${isNew ? 'NEUER REKORD!' : 'GAME OVER'}</h2><div class="big">Score ${score}</div><div class="stars">${'★'.repeat(stars)}<i>${'★'.repeat(3 - stars)}</i></div>`;
+    const result = () => {
+      showOverlay(head + tableHtml(list, mine) + '<div class="row"><button id="again">Play again</button><button class="alt" id="toMenu">Menu</button></div>');
+      $('again').onclick = restart; $('toMenu').onclick = goMenu; armOverlay();
+    };
+    if (mine < 0) { result(); return; }
+    // arcade style: enter your name for the table
+    const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ ', name = (list[mine][0] + '    ').slice(0, 4).split('');
+    showOverlay(head + '<div class="note">Trag dich ein:</div><div class="letters">' + name.map((c, i) => `<div><button data-i="${i}" data-d="-1">▲</button><b id="l${i}">${c}</b><button data-i="${i}" data-d="1">▼</button></div>`).join('') + '</div><div class="row"><button id="ok">OK</button></div>');
+    $('overlay').querySelectorAll('.letters button').forEach(btn => {
+      btn.onclick = () => { const i = +btn.dataset.i; name[i] = ABC[(ABC.indexOf(name[i]) + +btn.dataset.d + ABC.length) % ABC.length]; $('l' + i).textContent = name[i]; sfx.tick(); };
+    });
+    $('ok').onclick = () => { const n = name.join('').trim() || 'PAPA'; list[mine][0] = n; store.set('top_' + id, list); store.set('initials', n); sfx.coin(); result(); };
+    armOverlay();
   }
   // a high score also counts when the game is left or interrupted before GAME OVER
   function keepBest() {
@@ -388,63 +431,107 @@
     if (s > store.get(key, 0)) store.set(key, s);
   }
   function togglePause(force) {
-    if (!cur || cur.over) return;
+    if (!cur || cur.over || cur.choosing) return;
     keepBest();
     const was = cur.paused;
     cur.paused = force === undefined ? !cur.paused : force;
+    if (cur.paused) Show.music.stop(); else Show.music.play(cur.def.id);
     if (cur.paused !== was && !document.hidden) sfx[cur.paused ? 'pause' : 'resume']();
     if (cur.paused) {
       showOverlay(`<h2 style="color:var(--cool)">PAUSED</h2><div class="note">${cur.def.help || ''}</div>
-        <div class="row"><button id="resume">Continue</button><button class="alt" id="toMenu">Menu</button></div>`);
+        <div class="row"><button id="resume">Continue</button><button class="alt" id="toMenu">Menu</button></div>
+        <div class="row small"><button class="alt" id="sndT"></button><button class="alt" id="musT"></button></div>`);
       $('resume').onclick = () => togglePause(false); $('toMenu').onclick = goMenu;
+      const names = () => { $('sndT').textContent = 'Sound: ' + (soundOn ? 'ON' : 'OFF'); $('musT').textContent = 'Musik: ' + (Show.music.on ? 'ON' : 'OFF'); };
+      $('sndT').onclick = () => { setSound(!soundOn); names(); }; $('musT').onclick = () => { Show.music.toggle(); names(); }; names();
     } else hideOverlay();
   }
   function showOverlay(html) { const o = $('overlay'); o.classList.remove('wait'); o.innerHTML = html; o.hidden = false; }
   function hideOverlay() { $('overlay').hidden = true; $('overlay').innerHTML = ''; }
-  document.addEventListener('visibilitychange', () => { if (document.hidden && cur) togglePause(true); });
+  function setSound(v) { soundOn = v; store.set('sound', v); if (v) sfx.blip(); else if (ac) ac.suspend(); }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { if (cur) togglePause(true); Show.music.stop(); } else if (!cur) Show.music.play('menu');
+  });
 
   // ---------------- main loop ----------------
-  const DT = 1 / 60; let acc = 0, last = 0;
+  const DT = 1 / 60; let acc = 0, last = 0, menuT = 0, tick = 0;
   function frame(t) {
     requestAnimationFrame(frame);
-    const el = Math.min(0.1, (t - last) / 1000 || 0); last = t;
-    if (!cur || !cur.inst) return;
-    if (!cur.paused && !cur.over) {
+    const el = Math.min(0.1, (t - last) / 1000 || 0); last = t; tick++;
+    if (!cur || !cur.inst) { if (!$('menu').hidden) animateMenu(el); return; }
+    if (!cur.paused) {
       acc += el; let n = 0;
-      while (acc >= DT && n < 5) { stepInput(); cur.inst.update(DT); input.taps.length = 0; acc -= DT; n++; }
+      while (acc >= DT && n < 5) {
+        acc -= DT; n++;
+        if (Show.frozen(DT)) continue; // a heavy hit holds the picture for a moment
+        if (!cur.over) { stepInput(); cur.inst.update(DT); input.taps.length = 0; }
+        if (!cur) return;
+        Show.step(DT, cur.inst.score || 0);
+      }
       if (n === 5) acc = 0;
     }
     const c = cv(), ctx = c.getContext('2d'), b = cur.buf.getContext('2d');
     b.setTransform(1, 0, 0, 1, 0, 0); b.imageSmoothingEnabled = false; b.globalAlpha = 1;
     b.fillStyle = '#000'; b.fillRect(0, 0, cur.def.w, cur.def.h);
     cur.inst.draw(b);
-    ctx.imageSmoothingEnabled = false; ctx.drawImage(cur.buf, 0, 0, c.width, c.height);
+    Show.draw(b);
+    const k = c.width / cur.def.w, sh = cur.paused ? 0 : Show.shake;
+    const sx = Math.round((Math.random() - 0.5) * sh * 2 * k), sy = Math.round((Math.random() - 0.5) * sh * 2 * k);
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.imageSmoothingEnabled = false; ctx.drawImage(cur.buf, sx, sy, c.width, c.height);
+    Show.glow(ctx, cur.buf, sx, sy, c.width, c.height);
     ctx.drawImage(cur.scan, 0, 0, c.width, c.height);
   }
 
   // ---------------- menu ----------------
+  const COLORS = { hop: '#6bff9a', girder: '#ffb03a', swarm: '#3bc8ff', tower: '#ff3b6b', maze: '#ffd23b', rocks: '#b47bff', shield: '#ff8a1f', crawler: '#8bff4a', bricks: '#ff6bd8', siege: '#35d8c0' };
+  const GOALS = { hop: [1000, 4000, 12000], girder: [2000, 8000, 20000], swarm: [3000, 15000, 40000], tower: [8000, 30000, 70000], maze: [2000, 8000, 20000], rocks: [2000, 10000, 30000], shield: [2000, 8000, 25000], crawler: [3000, 12000, 30000], bricks: [200, 700, 2000], siege: [500, 1500, 4000] };
+  const medals = (id, score) => (GOALS[id] || []).filter(g => score >= g).length;
+  let cards = [], nextCard = 0;
+  function demo(card) { // a silent copy of the game that plays behind its card
+    const def = card.def; card.age = 0; card.done = false;
+    card.inst = def.create(Object.assign(makeApi(def, true), { preview: true, over: () => { card.done = true; } }));
+    for (let i = 0; i < (def.previewFrames || 40) && !card.done; i++) card.inst.update(DT);
+  }
+  function paint(card) {
+    const def = card.def, bx = card.buf.getContext('2d');
+    bx.fillStyle = '#000'; bx.fillRect(0, 0, def.w, def.h); card.inst.draw(bx);
+    const x = card.cv.getContext('2d'), top = def.h * 0.12, sc = Math.min(320 / def.w, 200 / (def.h - top)), pw = def.w * sc, ph = (def.h - top) * sc; // cut the score line, keep the player
+    x.imageSmoothingEnabled = true; // smooth: keeps small text readable when shrunk
+    x.fillStyle = '#000'; x.fillRect(0, 0, 320, 200);
+    x.drawImage(card.buf, 0, top, def.w, def.h - top, (320 - pw) / 2, (200 - ph) / 2, pw, ph);
+  }
+  function animateMenu(el) {
+    menuT += el;
+    if (tick % 2 === 0) Show.menuSky($('sky'), menuT);
+    let done = 0;
+    for (let n = 0; n < cards.length && done < 2; n++) {
+      const card = cards[nextCard = (nextCard + 1) % cards.length];
+      const r = card.cv.getBoundingClientRect(); if (!card.inst || r.bottom < 0 || r.top > innerHeight) continue;
+      done++;
+      try { for (let i = 0; i < 4 && !card.done; i++) card.inst.update(DT); card.age += 4; if (card.done || card.age > 900) demo(card); paint(card); } catch (e) { console.error('preview', card.def.id, e); card.inst = null; }
+    }
+  }
   function renderMenu() {
-    const list = $('list'); list.innerHTML = '';
+    const list = $('list'); list.innerHTML = ''; cards = [];
+    let total = 0;
     games.forEach(def => {
-      const b = document.createElement('button'); b.className = 'card';
+      const b = document.createElement('button'); b.className = 'card'; b.style.setProperty('--c', COLORS[def.id] || '#3bc8ff');
       const pc = document.createElement('canvas'); pc.width = 320; pc.height = 200;
       b.appendChild(pc);
       const nm = label(def.title, 2, '#fff', '#d8284f'); nm.className = 'name'; b.appendChild(nm);
-      b.insertAdjacentHTML('beforeend', `<div class="best">BEST ${store.get('best_' + def.id, 0)}</div>`);
-      b.onclick = () => { audio(); openGame(def); };
+      const best = store.get('best_' + def.id, 0), stars = medals(def.id, best); total += stars;
+      b.insertAdjacentHTML('beforeend', `<div class="best">BEST ${best}</div><div class="stars">${'★'.repeat(stars)}<i>${'★'.repeat(3 - stars)}</i></div>`);
+      b.onclick = () => { audio(); sfx.coin(); openGame(def); };
       list.appendChild(b);
-      try { // preview: a moment of the real game, at real low resolution
-        const inst = def.create(Object.assign(makeApi(def), { sfx: new Proxy({}, { get: () => () => { } }), vibrate: () => { }, preview: true }));
-        for (let i = 0; i < (def.previewFrames || 40); i++) inst.update(DT);
-        const buf = document.createElement('canvas'); buf.width = def.w; buf.height = def.h;
-        const bx = buf.getContext('2d'); bx.fillStyle = '#000'; bx.fillRect(0, 0, def.w, def.h); inst.draw(bx);
-        const x = pc.getContext('2d'), top = def.h * 0.12, sc = Math.min(320 / def.w, 200 / (def.h - top)), pw = def.w * sc, ph = (def.h - top) * sc; // cut the score line, keep the player
-        x.imageSmoothingEnabled = true; // smooth: keeps small text readable when shrunk
-        x.fillStyle = '#000'; x.fillRect(0, 0, 320, 200);
-        x.drawImage(buf, 0, top, def.w, def.h - top, (320 - pw) / 2, (200 - ph) / 2, pw, ph);
-      } catch (e) { console.error('preview', def.id, e); }
+      const buf = document.createElement('canvas'); buf.width = def.w; buf.height = def.h;
+      const card = { def, cv: pc, buf, inst: null };
+      cards.push(card);
+      try { demo(card); paint(card); } catch (e) { console.error('preview', def.id, e); }
     });
+    $('total').textContent = '★ ' + total + ' / ' + games.length * 3 + (total === games.length * 3 ? '  ARCADE-MEISTER!' : '');
     $('soundBtn').textContent = 'Sound: ' + (soundOn ? 'ON' : 'OFF');
+    $('musicBtn').textContent = 'Musik: ' + (Show.music.on ? 'ON' : 'OFF');
   }
 
   window.Arcade = {
@@ -455,11 +542,19 @@
       try { $('logo').appendChild(label("DAD'S ARCADE", 4, '#ffd23b', '#ff3b6b')); } catch (e) { /* ignore */ }
       $('backBtn').onclick = () => { sfx.click(); goMenu(); };
       $('pauseBtn').onclick = () => togglePause();
-      $('soundBtn').onclick = () => { soundOn = !soundOn; store.set('sound', soundOn); renderMenu(); if (soundOn) sfx.blip(); };
+      $('soundBtn').onclick = () => { setSound(!soundOn); renderMenu(); if (soundOn) Show.music.play('menu'); };
+      $('musicBtn').onclick = () => { if (Show.music.toggle()) Show.music.play('menu'); renderMenu(); };
+      // browsers only allow sound after a touch
+      addEventListener('pointerdown', () => { audio(); if (!cur && !document.getElementById('intro') && !Show.music.playing) Show.music.play('menu'); });
       if (location.hash) { try { history.replaceState(null, '', location.pathname); } catch (e) { location.hash = ''; } }
       renderMenu();
       requestAnimationFrame(frame);
+      if (!/[?&]nointro/.test(location.search)) Show.intro(() => Show.music.play('menu'));
     },
+    audio: () => { const a = audio(); return a && { ac: a, master }; },
+    sfx, vibrate,
+    draw: { label, text, textWidth, disc },
+    clampX: (x, half, w) => Math.max(half, Math.min(w - half, x)),
     _open: (id) => openGame(games.find(g => g.id === id), false), // used by tests
     _cur: () => cur,
   };

@@ -237,7 +237,7 @@ Arcade.register({
               if (i < 0 || nests[i]) { die(); return; }
               nests[i] = 1; addScore(50 + Math.floor(timer * 2) * 10);
               if (bug === i) { addScore(200); bug = -1; msg = 'BUG +200'; msgT = 1; }
-              api.sfx.chirp(); api.sfx.coin();
+              api.sfx.chirp(); api.sfx.coin(); api.fx.hit(NX[i], 26, ['#ffd23b', '#6bff9a'], { big: true });
               if (nests.every(n => n)) { addScore(1000); level++; api.sfx.win(); newLevel(); msg = 'LEVEL ' + level + '  ' + route.name; msgT = 2.5; }
               else respawn();
               return;

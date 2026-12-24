@@ -80,7 +80,7 @@ Arcade.register({
       if (s.next) { s.next.head = true; s.next.prev = null; }
       segs.splice(segs.indexOf(s), 1);
       if (s.y < R && s.y >= 0 && s.x >= 0 && s.x < C) mush[s.y][s.x] = 4;
-      addScore(s.head ? 100 : 10); booms.push({ x: s.x * T + 4, y: s.y * T + 4, t: 0 }); api.sfx.small();
+      addScore(s.head ? 100 : 10); booms.push({ x: s.x * T + 4, y: s.y * T + 4, t: 0 }); api.fx.hit(s.x * T + 4, s.y * T + 4, s.head ? ['#ffd23b', '#ffffff'] : ['#8bff4a', '#e0ffc0'], { big: !!s.head }); api.sfx.small();
     }
     function die() {
       if (!pl.alive) return; pl.alive = false; state = 'dead'; stT = 2.2; api.sfx.die(); api.vibrate(200);
@@ -121,9 +121,9 @@ Arcade.register({
             if (s) { killSeg(s); shot = null; break; }
             if (mAt(tx, ty)) { mush[ty][tx]--; if (!mush[ty][tx]) addScore(1); api.sfx.thud(); shot = null; break; }
             if (spider && Math.abs(spider.x - shot.x) < 7 && Math.abs(spider.y - shot.y) < 5) {
-              const d = Math.abs(spider.y - pl.y), pts = d < 16 ? 900 : d < 40 ? 600 : 300; addScore(pts); booms.push({ x: spider.x, y: spider.y, t: 0, pts }); api.sfx.boom(); api.sfx.coin(); spider = null; shot = null; break;
+              const d = Math.abs(spider.y - pl.y), pts = d < 16 ? 900 : d < 40 ? 600 : 300; addScore(pts); booms.push({ x: spider.x, y: spider.y, t: 0, pts }); api.fx.hit(spider.x, spider.y, ['#ff6ba8', '#ffffff'], { big: true, noPop: true }); api.sfx.boom(); api.sfx.coin(); spider = null; shot = null; break;
             }
-            if (flea && Math.abs(flea.x - shot.x) < 5 && Math.abs(flea.y - shot.y) < 6) { flea.hp--; shot = null; if (flea.hp <= 0) { addScore(200); booms.push({ x: flea.x, y: flea.y, t: 0 }); flea = null; api.sfx.small(); } else flea.v *= 2; break; }
+            if (flea && Math.abs(flea.x - shot.x) < 5 && Math.abs(flea.y - shot.y) < 6) { flea.hp--; shot = null; if (flea.hp <= 0) { addScore(200); booms.push({ x: flea.x, y: flea.y, t: 0 }); api.fx.hit(flea.x, flea.y, ['#3bc8ff', '#ffffff']); flea = null; api.sfx.small(); } else flea.v *= 2; break; }
           }
         }
         if (spider && Math.floor(clock * 7) !== Math.floor((clock - dt) * 7)) api.sfx.buzz();
