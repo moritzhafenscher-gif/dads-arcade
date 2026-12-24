@@ -342,7 +342,7 @@
   const numbered = (word, n) => Array.from({ length: n }, (_, k) => word + ' ' + (k + 1));
   const MAPS = {
     hop: ['Stadt', 'Breiter Fluss', 'Bahnhof', 'Nachtautobahn', 'Winter', 'Sumpf', 'Wueste', 'Stossverkehr', 'Seerosensee', 'Grosser Bahnhof', 'Dschungel', 'Feuernacht'],
-    girder: ['Baustelle', 'Schiefe Balken', 'Foerderband', 'Funkenturm', 'Zickzack', 'Doppelband', 'Funkengasse', 'Lange Leitern', 'Wilde Schraege', 'Roboterhoehle'],
+    girder: ['Baustelle', 'Pyramide', 'Schiefe Balken', 'Aufzuege', 'Foerderband', 'Zwei Tuerme', 'Funkenturm', 'Sanduhr', 'Zickzack', 'Treppe', 'Doppelband', 'Inseln', 'Funkengasse', 'Seilbahn', 'Lange Leitern', 'Roboterthron', 'Wilde Schraege', 'Roboterhoehle'],
     swarm: ['Bogen', 'Pfeil', 'Fluegel', 'Welle', 'Trichter', 'Ringe', 'Schaukel', 'Krone'],
     tower: ['Bambushain', 'Sonnentempel', 'Schneepass', 'Kristallhoehle', 'Drachenpalast', 'Kirschgarten', 'Vulkan', 'Mondbruecke', 'Donnergipfel', 'Himmelsthron'],
     maze: ['Ziegelkeller', 'Gartenlabyrinth', 'Violette Gaenge', 'Steinburg', 'Eisgrotte', 'Rosenhof', 'Goldmine', 'Blaue Stadt', 'Lavakeller', 'Smaragd', 'Holzscheune', 'Zauberschloss'],

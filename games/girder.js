@@ -2,7 +2,7 @@
 Arcade.register({
   id: 'girder', title: 'Girder Climb', w: 224, h: 256,
   controls: { pad: 'four', a: 'JUMP', hint: 'Walk, climb ladders, jump the tires' },
-  help: 'Rescue the kitten on the crane. Jump over rolling tires (100 pts). Grab a hammer to smash them (300 pts), but you can’t climb while you hold it. Use ▲▼ on a ladder to climb. Be quick: if the PRIZE counts down to zero, you lose a life.',
+  help: 'Rescue the kitten on the crane. Jump over rolling tires (100 pts). Grab a hammer to smash them (300 pts), but you can’t climb while you hold it. Use ▲▼ on a ladder to climb. Be quick: if the PRIZE counts down to zero, you lose a life. Some sites have gaps to jump, lifts to ride or bolts to walk over.',
   previewFrames: 200,
   create(api) {
     // four building sites that take turns. Floors: [from x, to x, left y, right y, belt speed]. Ladders: [x, upper floor, lower floor].
@@ -49,16 +49,71 @@ Arcade.register({
         lad: [[144, 1, 0], [72, 2, 1], [160, 2, 1], [96, 3, 2], [56, 4, 3], [152, 4, 3], [120, 5, 4], [192, 6, 5]],
         hammers: [[20, 1], [204, 2]], sparks: [[3, 90], [4, 180]] },
     ];
+    // Sites of a different shape list every platform themselves: G floors, lad ladders, boss [x, floor],
+    // goal floor, cat x, start [x, floor], move [floor, axis, distance, seconds, phase], bolts [x, floor].
+    // On these you can jump from platform to platform.
+    const f = (x0, x1, y, y1 = y) => [x0, x1, y, y1];
+    const SHAPES = [
+      { name: 'THE PYRAMID', sky: '#1c1206', beam: ['#ffe8b0', '#d09838', '#6a4808'], note: 'UP THE PYRAMID',
+        G: [f(0, 224, 248), f(16, 208, 210), f(32, 192, 172), f(48, 176, 134), f(64, 160, 96), f(52, 172, 60)],
+        lad: [[40, 1, 0], [184, 1, 0], [56, 2, 1], [168, 2, 1], [72, 3, 2], [152, 3, 2], [100, 4, 3], [140, 4, 3], [156, 5, 4]],
+        boss: [92, 5], goal: 5, cat: 140, start: [100, 0], hammers: [[188, 2], [64, 3]], sparks: [] },
+      { name: 'THE LIFTS', sky: '#061018', beam: ['#c0fff0', '#20b890', '#085844'], note: 'RIDE THE LIFTS',
+        G: [f(160, 224, 248), f(116, 152, 210), f(0, 108, 172), f(160, 224, 172), f(0, 74, 134), f(82, 116, 96), f(124, 224, 58)],
+        lad: [[20, 4, 2]], move: [[1, 'y', 38, 7, 0.5], [5, 'y', 38, 7, 0.5]],
+        boss: [180, 6], goal: 6, cat: 140, start: [188, 0], hammers: [[204, 3]], sparks: [[2, 40]] },
+      { name: 'TWIN TOWERS', sky: '#0a0620', beam: ['#c8d0ff', '#5868d8', '#202870'], note: 'JUMP ACROSS',
+        G: [f(0, 224, 248), f(0, 100, 210), f(116, 224, 210), f(0, 100, 172), f(116, 224, 172), f(0, 100, 134), f(116, 224, 134), f(0, 100, 96), f(116, 224, 96), f(56, 168, 58)],
+        lad: [[30, 1, 0], [196, 4, 2], [30, 5, 3], [196, 8, 6], [140, 9, 8], [72, 9, 7]],
+        boss: [104, 9], goal: 9, cat: 156, start: [100, 0], hammers: [[60, 3], [160, 6]], sparks: [] },
+      { name: 'THE HOURGLASS', sky: '#18041a', beam: ['#ffc8f0', '#c838a8', '#601050'], note: 'WALK OVER ALL BOLTS',
+        G: [f(0, 224, 248), f(8, 216, 210), f(40, 184, 172), f(64, 160, 134), f(32, 192, 96), f(56, 168, 58)],
+        lad: [[16, 1, 0], [208, 1, 0], [112, 2, 1], [72, 3, 2], [152, 3, 2], [80, 4, 3], [144, 4, 3]],
+        bolts: [[40, 1], [184, 1], [60, 2], [164, 2], [88, 3], [136, 3], [48, 4], [176, 4]],
+        boss: [112, 5], goal: 5, cat: 150, start: [60, 0], hammers: [[112, 1], [112, 4]], sparks: [] },
+      { name: 'THE STAIRS', sky: '#101804', beam: ['#e0ffb0', '#70a828', '#304c08'], note: 'JUMP UP THE STEPS',
+        G: [f(0, 68, 248), f(72, 116, 232), f(120, 164, 216), f(168, 224, 200), f(92, 224, 160), f(48, 88, 144), f(0, 44, 128), f(0, 224, 90), f(88, 224, 56)],
+        lad: [[204, 4, 3], [20, 7, 6], [204, 8, 7]],
+        boss: [136, 8], goal: 8, cat: 184, start: [20, 0], hammers: [[60, 7], [150, 4]], sparks: [] },
+      { name: 'THE ISLANDS', sky: '#021420', beam: ['#b0f0ff', '#2888b8', '#0c3c58'], note: 'MIND THE GAPS',
+        G: [f(0, 224, 248), f(0, 66, 210), f(82, 142, 210), f(158, 224, 210), f(24, 104, 172), f(120, 200, 172), f(0, 66, 134), f(82, 142, 134), f(158, 224, 134), f(24, 104, 96), f(120, 200, 96), f(56, 176, 58)],
+        lad: [[30, 1, 0], [190, 3, 0], [44, 4, 1], [180, 5, 3], [180, 8, 5], [44, 9, 6], [150, 11, 10]],
+        boss: [96, 11], goal: 11, cat: 150, start: [100, 0], hammers: [[112, 2], [112, 7]], sparks: [] },
+      { name: 'CABLE CARS', sky: '#1a0808', beam: ['#ffc8b0', '#d85838', '#702010'], note: 'JUMP ON THE CARS',
+        G: [f(0, 224, 248), f(164, 224, 210), f(94, 130, 210), f(0, 60, 210), f(0, 60, 172), f(94, 130, 172), f(164, 224, 172), f(164, 224, 134), f(94, 130, 134), f(0, 60, 134), f(0, 60, 96), f(94, 130, 96), f(164, 224, 96), f(94, 224, 58)],
+        lad: [[196, 1, 0], [30, 4, 3], [196, 7, 6], [30, 10, 9], [200, 13, 12]], move: [[2, 'x', 30, 6, 0], [5, 'x', 30, 6, 0.5], [8, 'x', 30, 6, 0.25], [11, 'x', 30, 6, 0.75]],
+        boss: [140, 13], goal: 13, cat: 184, start: [120, 0], hammers: [[24, 4]], sparks: [] },
+      { name: 'ROBOT THRONE', sky: '#0c0c14', beam: ['#f0e8c0', '#a89858', '#504820'], note: 'CLIMB AROUND THE ROBOT',
+        G: [f(0, 224, 248), f(0, 96, 212, 204), f(128, 224, 204, 212), f(0, 68, 168), f(156, 224, 168), f(72, 152, 140), f(0, 80, 112), f(144, 224, 112), f(48, 176, 72)],
+        lad: [[24, 1, 0], [200, 2, 0], [40, 3, 1], [184, 4, 2], [20, 6, 3], [204, 7, 4], [64, 8, 6], [160, 8, 7]],
+        boss: [112, 5], goal: 8, cat: 112, start: [112, 0], hammers: [[56, 3], [168, 4]], sparks: [[6, 50], [7, 190]] },
+    ];
+    { const classic = STAGES.splice(0); for (let i = 0; i < classic.length; i++) { STAGES.push(classic[i]); if (SHAPES[i]) STAGES.push(SHAPES[i]); } }
     let off = 0;
-    let stage, G, LAD, sparks = [];
+    let stage, G, LAD, sparks = [], bolts = [], mt = 0;
     function useStage(n) {
       stage = STAGES[(n - 1 + off) % STAGES.length];
-      G = [...stage.floors, ...TOPS].map(([x0, x1, y0, y1, belt]) => ({ x0, x1, y0, y1, belt: belt || 0 }));
+      G = (stage.G || [...stage.floors, ...TOPS]).map(([x0, x1, y0, y1, belt]) => ({ x0, x1, y0, y1, belt: belt || 0, home: [x0, y0, x1, y1], dx: 0, dy: 0 }));
       LAD = stage.lad.map(([x, top, bot]) => ({ x, top, bot }));
+      bolts = (stage.bolts || []).map(([x, g]) => ({ x, g, got: false }));
+      mt = 0; moveFloors(0);
     }
     const yAt = (g, x) => { const q = G[g]; return q.y0 + (q.y1 - q.y0) * (x - q.x0) / (q.x1 - q.x0); };
-    // the floor a falling tire lands on: the highest one underneath it
-    const below = (g, x) => { for (let i = g - 1; i > 0; i--) if (x >= G[i].x0 - 4 && x <= G[i].x1 + 4) return i; return 0; };
+    // the platform something falling from height a to height b lands on (the highest one), or -1
+    const land = (x, a, b, skip, tol) => {
+      let hit = -1, best = 1e9;
+      G.forEach((q, i) => { if (i === skip || x < q.x0 - tol || x > q.x1 + tol) return; const y = yAt(i, x); if (y >= a && y <= b && y < best) { hit = i; best = y; } });
+      return hit;
+    };
+    // lifts and cable cars go back and forth and wait a moment at both ends
+    function moveFloors(dt) {
+      mt += dt;
+      for (const [i, axis, far, secs, phase] of stage.move || []) {
+        const q = G[i], u = (mt / secs + phase) % 1, w = api.clamp((u < 0.5 ? u * 4 - 1 : 3 - u * 4) * 1.3, -1, 1);
+        const x0 = q.home[0] + (axis === 'x' ? far * w : 0), y0 = q.home[1] + (axis === 'y' ? far * w : 0);
+        q.dx = x0 - q.x0; q.dy = y0 - q.y0; q.x0 += q.dx; q.x1 += q.dx; q.y0 += q.dy; q.y1 += q.dy;
+      }
+    }
     // ---------------- pixel art (all original) ----------------
     const HP = { O: '#1a0c14', h: '#ffd400', H: '#fff6a0', s: '#f2b48a', k: '#111', v: '#ff7a1a', y: '#eaff6a', a: '#3a8ad8', p: '#5a6a8a', w: '#7a3a14' };
     const top = ['....OOOO....', '...OhHHhO...', '..OhhhhhhO..', '.OOOOOOOOOO.', '...OsssskO..', '...OsssssO..', '....OOssO...', '..OOvvvvOO..', '.OavyvvyvaO.', '.OavyvvyvaO.', '.OsOvvvvOsO.', '..OppppppO..'];
@@ -116,7 +171,8 @@ Arcade.register({
     function reset() {
       useStage(level);
       sparks = stage.sparks.map(([f, x]) => ({ g: f, x, dir: -1, off: 0, scored: false }));
-      pl = { x: 30, y: yAt(0, 30), g: 0, st: 'walk', vx: 0, vy: 0, dir: 1, lad: null, ham: 0, walkT: 0 };
+      const [sx, sg] = stage.start || [30, 0];
+      pl = { x: sx, y: yAt(sg, sx), from: 0, g: sg, st: 'walk', vx: 0, vy: 0, dir: 1, lad: null, ham: 0, walkT: 0 };
       tires = []; hammers = stage.hammers.map(([x, f]) => ({ x, g: f, taken: false }));
       bonus = Math.min(8000, 4000 + level * 1000); bonusT = 0; throwT = 1.5; throwAnim = 0; dead = false; winT = 0;
     }
@@ -125,8 +181,11 @@ Arcade.register({
 
     function die() { if (dead) return; dead = true; deadT = 1.8; api.sfx.die(); api.vibrate(200); }
 
-    function updatePlayer(dt) {
-      const I = api.input, sp = 46;
+    const free = () => !!stage.G;
+    function rescue() { winT = 2.5; api.sfx.meow(); api.sfx.win(); score += bonus; }
+    function updatePlayer(dt, I = api.input) {
+      const sp = 46;
+      if (pl.st === 'walk') pl.x += G[pl.g].dx;
       if (pl.ham > 0) pl.ham -= dt;
       const wasStep = Math.floor(pl.walkT * 7);
       if (pl.st === 'walk') {
@@ -138,7 +197,7 @@ Arcade.register({
           if (I.held.up) { const L = LAD.find(l => l.bot === pl.g && Math.abs(l.x - pl.x) < 7); if (L) { pl.st = 'climb'; pl.lad = L; pl.x = L.x; } }
           if (I.held.down) { const L = LAD.find(l => l.top === pl.g && Math.abs(l.x - pl.x) < 7); if (L) { pl.st = 'climb'; pl.lad = L; pl.x = L.x; pl.y += 2; } }
         }
-        if (pl.st === 'walk' && (I.pressed.a || I.pressed.b)) { pl.st = 'jump'; pl.vy = -150; pl.vx = mv * sp; api.sfx.jump(); }
+        if (pl.st === 'walk' && (I.pressed.a || I.pressed.b)) { pl.st = 'jump'; pl.from = pl.y; pl.vy = -150; pl.vx = mv * sp; api.sfx.jump(); }
       } else if (pl.st === 'climb') {
         const L = pl.lad, top = yAt(L.top, L.x), bot = yAt(L.bot, L.x);
         if (I.held.up) { pl.y -= 38 * dt; pl.walkT += dt; }
@@ -146,27 +205,38 @@ Arcade.register({
         if (pl.y <= top) { pl.y = top; pl.g = L.top; pl.st = 'walk'; }
         if (pl.y >= bot) { pl.y = bot; pl.g = L.bot; pl.st = 'walk'; }
       } else if (pl.st === 'jump') {
-        pl.x = api.clamp(pl.x + pl.vx * dt, G[pl.g].x0 + 5, G[pl.g].x1 - 5);
+        const was = pl.y;
+        pl.x = free() ? api.clamp(pl.x + pl.vx * dt, 5, 219) : api.clamp(pl.x + pl.vx * dt, G[pl.g].x0 + 5, G[pl.g].x1 - 5);
         pl.vy += 480 * dt; pl.y += pl.vy * dt;
-        const gy = yAt(pl.g, pl.x);
-        if (pl.vy > 0 && pl.y >= gy) { pl.y = gy; pl.st = 'walk'; }
+        if (pl.vy > 0) {
+          const n = free() ? land(pl.x, was - 2, pl.y, -1, 2) : pl.y >= yAt(pl.g, pl.x) ? pl.g : -1;
+          if (n >= 0) { pl.g = n; pl.y = yAt(n, pl.x); pl.st = 'walk'; }
+          else if (pl.y > pl.from + 46 || pl.y > 262) die(); // too far down
+        }
       }
       // hammers
       for (const h of hammers) if (!h.taken && Math.abs(pl.x - h.x) < 8 && Math.abs(pl.y - 10 - (yAt(h.g, h.x) - 14)) < 10) { h.taken = true; pl.ham = 9; api.sfx.power(); }
       if (pl.st !== 'jump' && Math.floor(pl.walkT * 7) !== wasStep) api.sfx.step(pl.st === 'climb');
-      if (pl.g === 6 && pl.st === 'walk' && !winT) { winT = 2.5; api.sfx.meow(); api.sfx.win(); score += bonus; }
+      if (pl.st !== 'walk' || winT) return;
+      for (const b of bolts) if (!b.got && b.g === pl.g && Math.abs(b.x - pl.x) < 6) {
+        b.got = true; score += 200; api.sfx.clang(); api.fx.hit(b.x, pl.y, ['#ffe24a', '#ffffff'], { n: 10 });
+        if (bolts.every(o => o.got)) rescue(); // the robot falls down
+      }
+      if (!bolts.length && pl.g === (stage.goal ?? 6)) rescue();
     }
 
     function updateTires(dt) {
       throwT -= dt; if (throwAnim > 0) throwAnim -= dt;
       if (throwT <= 0) {
-        throwAnim = 0.4; throwT = Math.max(1.2, 3.0 - level * 0.25) * api.rnd(0.8, 1.3);
+        throwAnim = 0.4; throwT = Math.max(1.2, 3.0 - level * 0.25) * api.rnd(0.8, 1.3) * (free() ? 1.3 : 1);
         throwDir = -throwDir;
-        api.sfx.thud(); tires.push({ x: 112, y: yAt(5, 112) - 5, g: 5, dir: throwDir, st: 'roll', vy: 0, scored: false, spin: 0 });
+        const [bx, bg] = stage.boss || [112, 5];
+        api.sfx.thud(); tires.push({ x: bx, y: yAt(bg, bx) - 5, g: bg, dir: throwDir, st: 'roll', vy: 0, scored: false, spin: 0 });
       }
       const sp = tireSpeed();
       for (const t of tires) {
         t.spin += dt * t.dir * 10;
+        if (t.st === 'roll') t.x += G[t.g].dx;
         if (t.st === 'roll') {
           const nx = t.x + (t.dir * sp + G[t.g].belt) * dt;
           const L = LAD.find(l => l.top === t.g && (t.x - l.x) * (nx - l.x) <= 0);
@@ -174,15 +244,18 @@ Arcade.register({
           if (L && Math.random() < (under && Math.abs(pl.x - L.x) < 50 ? 0.55 : 0.2)) { t.st = 'ladder'; t.x = L.x; t.lad = L; continue; }
           t.x = nx;
           if (t.x < G[t.g].x0 - 2 || t.x > G[t.g].x1 + 2) {
-            if (t.g === 0) { t.dead = true; continue; }
-            t.st = 'fall'; t.vy = 20; t.ng = below(t.g, t.x);
+            if (t.g === 0 && !free()) { t.dead = true; continue; }
+            t.st = 'fall'; t.vy = 20;
           } else t.y = yAt(t.g, t.x) - 5;
         } else if (t.st === 'ladder') {
           t.y += 50 * dt;
           if (t.y >= yAt(t.lad.bot, t.x) - 5) { t.g = t.lad.bot; t.dir = pl.x < t.x ? -1 : 1; t.st = 'roll'; }
         } else if (t.st === 'fall') {
+          const was = t.y;
           t.vy += 300 * dt; t.y += t.vy * dt; t.x += t.dir * 20 * dt;
-          if (t.y >= yAt(t.ng, t.x) - 5) { t.g = t.ng; t.dir = -t.dir; t.st = 'roll'; t.y = yAt(t.g, t.x) - 5; }
+          const n = land(t.x, was + 4, t.y + 5, t.g, 4);
+          if (n >= 0) { t.g = n; t.dir = -t.dir; t.st = 'roll'; t.y = yAt(n, t.x) - 5; }
+          else if (t.y > 262) { t.dead = true; continue; }
         }
         // player interactions
         const px = pl.x, py = pl.y - 7;
@@ -215,12 +288,14 @@ Arcade.register({
       get score() { return score; },
       get theme() { return (level - 1 + off) % STAGES.length; },
       start(n) { off = n - 1; reset(); msgT = 2; },
-      get dbg() { return { pl, tires, dead, G, LAD, sparks, goto(n) { level = n; reset(); msgT = 2; } }; },
+      get dbg() { return { pl, tires, dead, G, LAD, sparks, goto(n) { level = n; reset(); msgT = 2; }, stage, bolts, get mt() { return mt; }, set mt(v) { mt = v; }, // used by the tests
+        probe(dt, keys) { moveFloors(dt); updatePlayer(dt, keys); const r = { won: winT > 0, dead }; winT = 0; dead = false; return r; } }; },
       update(dt) {
         clock += dt; if (msgT > 0) msgT -= dt;
         if (dead) { deadT -= dt; if (deadT <= 0) { lives--; if (lives <= 0) { api.over(score); return; } reset(); } return; }
         if (winT) { winT -= dt; if (winT <= 0) { level++; msgT = 2; reset(); } return; }
         bonusT += dt; if (bonusT >= 2) { bonusT = 0; bonus -= 100; if (bonus > 0 && bonus <= 1000) api.sfx.tick(); if (bonus <= 0) { bonus = 0; die(); } }
+        moveFloors(dt);
         updatePlayer(dt);
         updateTires(dt);
         updateSparks(dt);
@@ -243,15 +318,25 @@ Arcade.register({
             ctx.fillRect(Math.round(x), y, 2, 1); ctx.fillRect(Math.round(x) + d, y + 1, 2, 1); ctx.fillRect(Math.round(x), y + 2, 2, 1);
           }
         });
+        for (const b of bolts) if (!b.got) { const y = Math.round(yAt(b.g, b.x)); api.box(ctx, b.x - 3, y - 4, 7, 4, '#ffd23b', '#fff6a0', '#8a5a10', '#000000'); api.box(ctx, b.x - 3, y + 1, 7, 7, '#ffd23b', '#fff6a0', '#8a5a10', '#000000'); }
         // hammers
         for (const h of hammers) if (!h.taken) api.spr(ctx, hammerS, h.x - 4, Math.round(yAt(h.g, h.x)) - 16 + (Math.floor(clock * 3) % 2));
         // crane holding the kitten's platform
-        for (let y = 38; y < 60; y += 6) { api.line(ctx, 214, y, 220, y + 6, '#c89a10'); api.line(ctx, 220, y, 214, y + 6, '#c89a10'); }
-        ctx.fillStyle = '#ffd23b'; ctx.fillRect(213, 38, 1, 22); ctx.fillRect(221, 38, 1, 22);
-        api.spr(ctx, kitten, winT ? Math.round(pl.x) + 8 : 176, 22); // rescued: it hops to the hero
-        if (Math.floor(clock * 2) % 2) api.text(ctx, 'MEOW!', 166, 12, '#ff9ad8', 7, 'right');
+        if (!free()) {
+          for (let y = 38; y < 60; y += 6) { api.line(ctx, 214, y, 220, y + 6, '#c89a10'); api.line(ctx, 220, y, 214, y + 6, '#c89a10'); }
+          ctx.fillStyle = '#ffd23b'; ctx.fillRect(213, 38, 1, 22); ctx.fillRect(221, 38, 1, 22);
+        } else for (const [i, axis, far] of stage.move || []) { // cables of the lifts and cars
+          const q = G[i], cx = Math.round((q.x0 + q.x1) / 2);
+          ctx.fillStyle = '#6a6a80';
+          if (axis === 'y') { for (let y = q.home[1] - far - 8; y < q.home[1] + far + 8; y += 3) { ctx.fillRect(Math.round(q.x0) + 2, y, 1, 2); ctx.fillRect(Math.round(q.x1) - 3, y, 1, 2); } }
+          else { ctx.fillRect(q.home[0] - far, Math.round(q.y0) - 22, q.x1 - q.x0 + 2 * far, 1); api.line(ctx, cx, Math.round(q.y0) - 22, Math.round(q.x0) + 2, Math.round(q.y0), '#6a6a80'); api.line(ctx, cx, Math.round(q.y0) - 22, Math.round(q.x1) - 3, Math.round(q.y0), '#6a6a80'); }
+        }
+        const catX = free() ? stage.cat : 181, catY = Math.round(yAt(stage.goal ?? 6, catX)) - 10;
+        api.spr(ctx, kitten, winT ? Math.round(pl.x) + 8 : catX - 5, winT && bolts.length ? Math.round(pl.y) - 10 : catY); // rescued: it hops to the hero
+        if (Math.floor(clock * 2) % 2) api.text(ctx, 'MEOW!', catX - 15, catY - 10, '#ff9ad8', 7, 'right');
         // robot
-        api.spr(ctx, throwAnim > 0 ? robotB : robotA, 88, 21);
+        const [bx, bg] = stage.boss || [112, 5], drop = winT && bolts.length ? (2.5 - winT) * 130 : 0;
+        api.spr(ctx, throwAnim > 0 || drop ? robotB : robotA, bx - 24, Math.round(yAt(bg, bx) - 39 + drop));
         // tires
         for (const t of tires) api.spr(ctx, tireF[((Math.floor(t.spin) % 4) + 4) % 4], Math.round(t.x) - 5, Math.round(t.y) - 5);
         for (const k of sparks) {
@@ -281,7 +366,7 @@ Arcade.register({
         api.text(ctx, 'LEVEL ' + level, 3, 20, '#ff9ad8', 7); api.text(ctx, 'PRIZE ' + bonus, 3, 30, '#3bc8ff', 7);
         if (winT) { ctx.fillStyle = '#000'; ctx.fillRect(14, 114, 196, 22); }
         if (winT) api.text(ctx, 'SAVED! +' + bonus, 112, 120, '#ffd23b', 12, 'center');
-        else if (msgT > 0) { ctx.fillStyle = '#000'; ctx.fillRect(14, 108, 196, 34); api.text(ctx, 'LEVEL ' + level + ' CLIMB!', 112, 112, '#ffd23b', 12, 'center'); api.text(ctx, stage.name, 112, 129, '#3bc8ff', 8, 'center'); }
+        else if (msgT > 0) { ctx.fillStyle = '#000'; ctx.fillRect(14, 108, 196, 34); api.text(ctx, 'LEVEL ' + level + ' CLIMB!', 112, 112, '#ffd23b', 12, 'center'); api.text(ctx, stage.name, 112, 129, '#3bc8ff', 8, 'center'); if (stage.note) { ctx.fillStyle = '#000'; ctx.fillRect(14, 142, 196, 12); api.text(ctx, stage.note, 112, 143, '#ffffff', 8, 'center'); } }
       },
     };
   },
