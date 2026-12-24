@@ -1,0 +1,164 @@
+/* ROCK BLASTER — spin, thrust and blast drifting space rocks into smaller and smaller pieces. */
+Arcade.register({
+  id: 'rocks', title: 'Rock Blaster', w: 224, h: 256,
+  controls: { pad: 'three', a: 'FIRE', b: 'WARP', hint: '◀▶ turn   ▲ thrust   WARP = escape' },
+  help: 'Turn with ◀ ▶ and push ▲ to fly. Big rocks split into smaller, faster rocks. Watch for flying saucers! WARP jumps you to a random spot (risky).',
+  previewFrames: 30,
+  create(api) {
+    const W = 224, H = 256, TAU = Math.PI * 2;
+    let score = 0, lives = 3, wave = 0, best = api.best, clock = 0, nextLife = 10000;
+    let ship, shots, rocks, ufo, ufoT, ushots, bits, waveT, beatT = 0, beatHi = false;
+    const wrap = (o) => { o.x = (o.x + W) % W; o.y = (o.y + H) % H; };
+    const SIZES = { 3: { r: 15, pts: 20, v: 22 }, 2: { r: 8, pts: 50, v: 38 }, 1: { r: 4, pts: 100, v: 58 } };
+
+    function makeRock(size, x, y) {
+      const n = 10, pts = [];
+      for (let i = 0; i < n; i++) pts.push(0.7 + Math.random() * 0.35);
+      const a = Math.random() * TAU, v = SIZES[size].v * api.rnd(0.7, 1.3) * (1 + wave * 0.05);
+      return { size, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, rot: 0, vr: api.rnd(-1, 1), pts };
+    }
+    function newWave() {
+      wave++; rocks = [];
+      const n = Math.min(11, 3 + wave);
+      for (let i = 0; i < n; i++) {
+        let x, y; do { x = Math.random() * W; y = Math.random() * H; } while (Math.hypot(x - W / 2, y - H / 2) < 70 || Math.hypot(x - ship.x, y - ship.y) < 70);
+        rocks.push(makeRock(3, x, y));
+      }
+      waveT = 0; ship.inv = Math.max(ship.inv, 1.5);
+    }
+    function resetShip() { ship = { x: W / 2, y: H / 2, vx: 0, vy: 0, a: -Math.PI / 2, alive: true, inv: 2.5, cool: 0, thr: false, respawn: 0 }; }
+    shots = []; bits = []; ushots = []; ufo = null; ufoT = 12;
+    resetShip(); newWave();
+    function addScore(n) { score += n; if (score >= nextLife) { nextLife += 10000; lives++; api.sfx.life(); } }
+    function burst(x, y, n, c) { for (let i = 0; i < n; i++) { const a = Math.random() * TAU, v = api.rnd(20, 80); bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: api.rnd(0.4, 0.9), c }); } }
+    function split(r, i) {
+      rocks.splice(i, 1); addScore(SIZES[r.size].pts); burst(r.x, r.y, 6 + r.size * 2, '#ccc');
+      api.sfx.rock(r.size);
+      if (r.size > 1) { rocks.push(makeRock(r.size - 1, r.x, r.y)); rocks.push(makeRock(r.size - 1, r.x, r.y)); }
+    }
+    function killShip() {
+      if (!ship.alive || ship.inv > 0) return;
+      ship.alive = false; ship.respawn = 2.5; lives--; burst(ship.x, ship.y, 24, '#fff'); api.sfx.boom(); api.sfx.die(); api.vibrate(220);
+    }
+    const near = (a, b, r) => { let dx = Math.abs(a.x - b.x), dy = Math.abs(a.y - b.y); dx = Math.min(dx, W - dx); dy = Math.min(dy, H - dy); return dx * dx + dy * dy < r * r; };
+
+    // ---------------- pixel art (all original) ----------------
+    const shipImg = api.sprite(['..oooo......', '..ottto.....', '....ottoo...', '.ooottttcco.', '.ottttttccco', '.ooottttcco.', '....ottoo...', '..ottto.....', '..oooo......'].map(r => '..' + r), { o: '#0e5a66', t: '#35e0d0', c: '#ffffff' });
+    const probe = [['....mmmm....', '..mmllllmm..', '.mlwwllllmm.', 'mmmmmmmmmmmm', '.ryryryryry.', '..m..m..m...', '.m...m...m..'], ['....mmmm....', '..mmllllmm..', '.mlwwllllmm.', 'mmmmmmmmmmmm', '.yryryryryr.', '...m..m..m..', '...m..m..m..']]
+      .map(r => api.sprite(r, { m: '#d83a9a', l: '#ff8ad0', w: '#ffffff', r: '#ff3b3b', y: '#ffe04a' }));
+    const ROCKC = [['#d0c0e8', '#8a74b0', '#4a3a70'], ['#e8c8a0', '#a8784a', '#603c20'], ['#b0d8d0', '#5a9090', '#2a5058']];
+    const imgs = new WeakMap(); let made = 0;
+    function rockImg(r) {
+      let c = imgs.get(r); if (c) return c;
+      const rad = SIZES[r.size].r, [lit, mid, dark] = ROCKC[made++ % ROCKC.length], n = r.pts.length, size = Math.ceil(rad * 2.8) | 1, m = size >> 1;
+      c = api.canvas(size, size, g => {
+        const edge = (dx, dy) => { let t = Math.atan2(dy, dx) / (Math.PI * 2) * n; if (t < 0) t += n; const i = Math.floor(t) % n, f = t - Math.floor(t); return rad * (r.pts[i] * (1 - f) + r.pts[(i + 1) % n] * f); };
+        for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+          const dx = x - m, dy = y - m, d = Math.hypot(dx, dy), e = edge(dx, dy); if (d > e) continue;
+          const light = (-dx - dy) / (rad * 1.4);
+          g.fillStyle = d > e - 1.2 ? '#140e22' : light > 0.3 ? lit : light < -0.35 ? dark : mid; g.fillRect(x, y, 1, 1);
+        }
+        for (let k = 0; k < r.size * 2 + 1; k++) { const a = k * 2.4 + made, d = rad * (0.2 + (k % 3) * 0.18), x = Math.round(m + Math.cos(a) * d), y = Math.round(m + Math.sin(a) * d), s = rad > 12 ? 3 : 2; g.fillStyle = dark; g.fillRect(x, y, s, s); g.fillStyle = lit; g.fillRect(x + 1, y + s, s - 1, 1); }
+      });
+      imgs.set(r, c); return c;
+    }
+
+    return {
+      get score() { return score; },
+      get dbg() { return { ship, rocks }; },
+      update(dt) {
+        clock += dt; waveT += dt;
+        const I = api.input;
+        // heartbeat gets faster as fewer rocks remain
+        beatT -= dt; if (beatT <= 0 && rocks.length) { beatT = Math.max(0.25, 1.0 - waveT * 0.01 - (12 - rocks.length) * 0.03); beatHi = !beatHi; api.sfx.tone(beatHi ? 70 : 60, 0.1, 'square', 0.09); }
+        if (ship.alive) {
+          if (ship.inv > 0) ship.inv -= dt;
+          if (I.held.left) ship.a -= 4.2 * dt;
+          if (I.held.right) ship.a += 4.2 * dt;
+          ship.thr = I.held.up;
+          if (ship.thr) { ship.vx += Math.cos(ship.a) * 150 * dt; ship.vy += Math.sin(ship.a) * 150 * dt; if (Math.random() < 0.3) api.sfx.thrust(); }
+          const sp = Math.hypot(ship.vx, ship.vy); if (sp > 160) { ship.vx *= 160 / sp; ship.vy *= 160 / sp; }
+          ship.vx *= Math.pow(0.55, dt); ship.vy *= Math.pow(0.55, dt);
+          ship.x += ship.vx * dt; ship.y += ship.vy * dt; wrap(ship);
+          ship.cool -= dt;
+          if (I.pressed.a || (I.held.a && ship.cool <= -0.15)) {
+            if (shots.length < 5 && ship.cool <= 0) { shots.push({ x: ship.x + Math.cos(ship.a) * 7, y: ship.y + Math.sin(ship.a) * 7, vx: ship.vx + Math.cos(ship.a) * 230, vy: ship.vy + Math.sin(ship.a) * 230, t: 0.85 }); ship.cool = 0.12; api.sfx.zap(); }
+          }
+          if (I.pressed.b) { ship.x = Math.random() * W; ship.y = Math.random() * H; ship.vx = ship.vy = 0; api.sfx.warp(); burst(ship.x, ship.y, 8, '#3bc8ff'); }
+        } else {
+          ship.respawn -= dt;
+          if (ship.respawn <= 0) {
+            if (lives <= 0) { api.over(score); return; }
+            if (!rocks.some(r => near(r, { x: W / 2, y: H / 2 }, 40))) resetShip();
+          }
+        }
+        for (const s of shots) { s.x += s.vx * dt; s.y += s.vy * dt; s.t -= dt; wrap(s); }
+        shots = shots.filter(s => s.t > 0);
+        for (const r of rocks) { r.x += r.vx * dt; r.y += r.vy * dt; r.rot += r.vr * dt; wrap(r); }
+        for (let i = rocks.length - 1; i >= 0; i--) {
+          const r = rocks[i], rad = SIZES[r.size].r;
+          const s = shots.find(s => s.t > 0 && near(s, r, rad + 1));
+          if (s) { s.t = 0; split(r, i); continue; }
+          if (ship.alive && near(ship, r, rad + 4)) { if (ship.inv <= 0) { killShip(); split(r, i); } }
+        }
+        // saucer
+        ufoT -= dt;
+        if (!ufo && ufoT <= 0) {
+          const small = score > 8000 ? Math.random() < 0.6 : Math.random() < 0.2, dir = Math.random() < 0.5 ? 1 : -1;
+          ufo = { x: dir > 0 ? -10 : W + 10, y: api.rnd(30, H - 30), vx: dir * (small ? 55 : 40), small, fire: 1, turn: 1 };
+          ufoT = api.rnd(10, 18);
+        }
+        if (ufo) {
+          ufo.x += ufo.vx * dt; ufo.turn -= dt;
+          if (ufo.turn <= 0) { ufo.turn = api.rnd(0.8, 1.6); ufo.vy = api.pick([-30, 0, 30]); }
+          ufo.y = (ufo.y + (ufo.vy || 0) * dt + H) % H;
+          if (Math.floor(clock * 8) % 2) api.sfx.tone(ufo.small ? 1400 : 900, 0.04, 'triangle', 0.025);
+          ufo.fire -= dt;
+          if (ufo.fire <= 0) {
+            ufo.fire = ufo.small ? 0.9 : 1.4;
+            let a = Math.random() * TAU;
+            if (ufo.small && ship.alive) a = Math.atan2(ship.y - ufo.y, ship.x - ufo.x) + api.rnd(-0.25, 0.25);
+            ushots.push({ x: ufo.x, y: ufo.y, vx: Math.cos(a) * 130, vy: Math.sin(a) * 130, t: 1.3 });
+          }
+          const ur = ufo.small ? 5 : 9;
+          const s = shots.find(s => s.t > 0 && near(s, ufo, ur + 1));
+          if (s) { s.t = 0; addScore(ufo.small ? 1000 : 200); burst(ufo.x, ufo.y, 16, '#3bdc6b'); api.sfx.boom(); api.sfx.coin(); ufo = null; }
+          else if (ship.alive && near(ship, ufo, ur + 4)) { killShip(); ufo = null; }
+          else if (ufo.x < -20 || ufo.x > W + 20) ufo = null;
+        }
+        for (const s of ushots) { s.x += s.vx * dt; s.y += s.vy * dt; s.t -= dt; wrap(s); if (ship.alive && near(s, ship, 5)) { s.t = 0; killShip(); } }
+        ushots = ushots.filter(s => s.t > 0);
+        for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.t -= dt; }
+        bits = bits.filter(b => b.t > 0);
+        if (!rocks.length && !ufo) { if (waveT > 0.1) { newWave(); api.sfx.win(); } }
+      },
+      draw(ctx) {
+        ctx.fillStyle = '#05041a'; ctx.fillRect(0, 0, W, H);
+        for (let i = 0; i < 60; i++) { ctx.fillStyle = i % 7 ? (i % 3 ? '#2a2a5a' : '#4a4a8a') : '#ffffff'; ctx.fillRect((i * 97) % W, (i * 61) % H, 1, 1); }
+        for (const r of rocks) {
+          const img = rockImg(r);
+          ctx.save(); ctx.translate(Math.round(r.x), Math.round(r.y)); ctx.rotate(r.rot); ctx.drawImage(img, -(img.width >> 1), -(img.height >> 1)); ctx.restore();
+        }
+        if (ship.alive && !(ship.inv > 0 && Math.floor(clock * 10) % 2)) {
+          ctx.save(); ctx.translate(Math.round(ship.x), Math.round(ship.y)); ctx.rotate(ship.a);
+          ctx.drawImage(shipImg, -7, -6);
+          if (ship.thr && Math.floor(clock * 20) % 2) { ctx.fillStyle = '#ff8a1f'; ctx.fillRect(-11, -3, 4, 2); ctx.fillRect(-11, 1, 4, 2); ctx.fillStyle = '#ffe04a'; ctx.fillRect(-8, -3, 2, 2); ctx.fillRect(-8, 1, 2, 2); }
+          ctx.restore();
+        }
+        if (ufo) {
+          const img = probe[Math.floor(clock * 8) % 2], k = ufo.small ? 0.7 : 1.2;
+          ctx.drawImage(img, Math.round(ufo.x - img.width * k / 2), Math.round(ufo.y - img.height * k / 2), Math.round(img.width * k), Math.round(img.height * k));
+        }
+        ctx.fillStyle = '#fff'; for (const s of shots) ctx.fillRect(s.x - 1, s.y - 1, 2, 2);
+        ctx.fillStyle = '#ff6b3b'; for (const s of ushots) ctx.fillRect(s.x - 1, s.y - 1, 2, 2);
+        for (const b of bits) { ctx.fillStyle = b.c; ctx.fillRect(b.x, b.y, 1, 1); }
+        ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(0, 0, W, 16);
+        api.text(ctx, api.pad(score, 5), 6, 4, '#fff', 10);
+        api.text(ctx, api.pad(Math.max(best, score), 5), W / 2, 4, '#ffd23b', 8, 'center');
+        for (let i = 0; i < lives - (ship.alive ? 1 : 0); i++) { ctx.save(); ctx.translate(12 + i * 14, 24); ctx.rotate(-Math.PI / 2); ctx.drawImage(shipImg, -7, -6); ctx.restore(); }
+        api.text(ctx, 'WAVE ' + wave, W - 6, 4, '#3bc8ff', 8, 'right');
+        if (waveT < 1.8) api.text(ctx, 'WAVE ' + wave, W / 2, H / 2 - 30, '#3bc8ff', 12, 'center');
+      },
+    };
+  },
+});
