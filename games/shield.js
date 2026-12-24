@@ -60,7 +60,7 @@ Arcade.register({
           spawnT -= dt;
           if (spawnT <= 0) {
             const n = Math.min(toSpawn, api.irnd(1, 2 + Math.floor(wave / 3)));
-            for (let i = 0; i < n; i++) launchEnemy(api.rnd(10, W - 10), -2);
+            for (let i = 0; i < n; i++) launchEnemy(api.rnd(10, W - 10), 22); // below the score line
             toSpawn -= n; spawnT = api.rnd(1.2, 3.2) / (1 + wave * 0.08);
           }
         }

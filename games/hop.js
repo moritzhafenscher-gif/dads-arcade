@@ -2,7 +2,7 @@
 Arcade.register({
   id: 'hop', title: 'Hop Home', w: 224, h: 240,
   controls: { pad: 'four', hint: 'Tap a direction to hop' },
-  help: 'Cross the roads and the railway (watch the red lights!), then ride logs and lily pads over the river. Fill all 4 nests. Some lily pads sink!',
+  help: 'Cross the roads and the railway (watch the red lights!), then ride logs and lily pads over the river. Fill all 4 nests. Some lily pads sink! Every level is a new route with new dangers: crocodile jaws, snakes, a second railway, night.',
   previewFrames: 120,
   create(api) {
     const W = 224, T = 16, P = W + 64, NX = [28, 84, 140, 196];
@@ -73,9 +73,29 @@ Arcade.register({
       });
     }
     const engineCar = trainCar(true), coach = trainCar(false);
-    // static background, drawn once
-    const bg = document.createElement('canvas'); bg.width = W; bg.height = 240;
-    {
+    const snake = api.sprite(['.....ggg........ggg.......', '...ggyyygg....ggyyygg..OO.', '..gg.....gg..gg.....ggOwOr', '.gg.......gggg.......gOOOr', 'gg.........gg..........gg.'],
+      { g: '#3bc84a', y: '#e8e04a', O: '#1f7a2c', w: '#ffffff', r: '#ff3b3b' });
+    function croc(len) { // faces right; its head (the last 16 pixels) bites
+      return api.canvas(len, 12, x => {
+        api.box(x, 4, 3, len - 20, 7, '#2a8a3a', '#5ac85a', '#12501c', '#06200a');
+        x.fillStyle = '#2a8a3a'; x.fillRect(0, 6, 5, 3); x.fillStyle = '#5ac85a'; for (let i = 7; i < len - 20; i += 6) x.fillRect(i, 1, 3, 2);
+        api.box(x, len - 17, 1, 16, 4, '#2a8a3a', '#5ac85a', '#12501c', '#06200a'); api.box(x, len - 17, 8, 16, 3, '#1f6e2c', null, null, '#06200a');
+        x.fillStyle = '#c82a2a'; x.fillRect(len - 16, 5, 15, 3); x.fillStyle = '#ffffff'; for (let i = len - 15; i < len - 1; i += 3) { x.fillRect(i, 5, 1, 2); x.fillRect(i + 1, 7, 1, 1); }
+        x.fillStyle = '#ffe04a'; x.fillRect(len - 16, 0, 3, 3); x.fillStyle = '#000'; x.fillRect(len - 15, 1, 1, 2);
+      });
+    }
+    const crocImg = croc(56), crocLong = croc(64);
+    // four routes that take turns. rows 2..12: w = river, g = grass, a = road, r = railway.
+    // lanes: [row, kind, speed, how many, length, picture]; 'croc' = one of the logs is a crocodile
+    const ROUTES = [
+      { name: 'TOWN', rows: 'wwwgaargaaa', lanes: [[12, 'car', -32, 3, 16, sedanY], [11, 'car', 26, 3, 16, dozer], [10, 'car', -44, 3, 16, sedanP], [8, 'train'], [7, 'car', 74, 1, 16, racer], [6, 'truck', -30, 2, 32, truck], [4, 'log', 26, 3, 48], [3, 'pad', -36, 4, 30], [2, 'log', 34, 2, 80]] },
+      { name: 'WIDE RIVER', rows: 'wwwwwgaagaa', lanes: [[12, 'car', 30, 3, 16, dozer], [11, 'car', -40, 3, 16, sedanP], [9, 'car', 56, 2, 16, racer], [8, 'truck', -30, 2, 32, truck], [6, 'pad', 30, 4, 30], [5, 'log', -24, 3, 56, 'croc'], [4, 'log', 28, 3, 48], [3, 'pad', -36, 4, 30], [2, 'log', 34, 2, 80]] },
+      { name: 'RAIL YARD', rows: 'wwgraargaaa', lanes: [[12, 'car', -36, 3, 16, sedanY], [11, 'car', 30, 3, 16, dozer], [10, 'car', -46, 3, 16, sedanP], [9, 'car', 20, 1, 26, snake], [8, 'train'], [7, 'car', 80, 1, 16, racer], [6, 'truck', -34, 2, 32, truck], [5, 'train'], [3, 'pad', -40, 4, 30], [2, 'log', 38, 3, 64]] },
+      { name: 'NIGHT HIGHWAY', night: true, rows: 'wwwgaaagaaa', lanes: [[12, 'car', -34, 3, 16, sedanP], [11, 'truck', 30, 2, 32, truck], [10, 'car', -52, 3, 16, sedanY], [8, 'car', 56, 2, 16, racer], [7, 'car', -84, 1, 16, racer], [6, 'truck', 34, 2, 32, truck], [5, 'car', -24, 1, 26, snake], [4, 'log', 30, 3, 48], [3, 'pad', -38, 4, 30], [2, 'log', 30, 3, 64, 'croc']] },
+    ];
+    // static backgrounds, one per route, drawn once
+    const bgs = ROUTES.map(route => {
+      const bg = document.createElement('canvas'); bg.width = W; bg.height = 240;
       const g = bg.getContext('2d'); let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
       g.fillStyle = '#000'; g.fillRect(0, 0, W, 240);
       // hedge with nests
@@ -87,29 +107,27 @@ Arcade.register({
         for (let yy = 0; yy < 14; yy++) for (let xx = 0; xx < 22; xx++) { const r = Math.hypot((xx - 10.5) / 11, (yy - 9) / 7); if (r < 1 && r > 0.55) { g.fillStyle = (xx + yy * 2) % 3 ? '#8a5a2a' : '#c08a4a'; g.fillRect(c - 11 + xx, T + 1 + yy, 1, 1); } }
         g.fillStyle = '#4a2a0a'; g.fillRect(c - 6, T + 7, 12, 4);
       });
-      // river
-      g.fillStyle = '#081a5a'; g.fillRect(0, 2 * T, W, 3 * T);
-      // grass islands with flowers
-      for (const row of [5, 9]) {
-        const y0 = row * T;
-        g.fillStyle = '#2a8a2a'; g.fillRect(0, y0, W, T);
-        for (let y = 0; y < T; y++) for (let x = (y % 2); x < W; x += 2) if (rnd() < 0.35) { g.fillStyle = '#1f6e22'; g.fillRect(x, y0 + y, 1, 1); }
-        g.fillStyle = '#5ad84a'; for (let x = 3 + row; x < W; x += 11) { g.fillRect(x, y0 + 4 + (x % 5), 1, 3); g.fillRect(x + 1, y0 + 5 + (x % 5), 1, 2); }
-        for (let x = 7 + row; x < W; x += 23) { g.fillStyle = x % 2 ? '#ffffff' : '#ffe24a'; g.fillRect(x, y0 + 9, 1, 1); g.fillRect(x - 1, y0 + 10, 3, 1); g.fillRect(x, y0 + 11, 1, 1); }
-        g.fillStyle = '#1a5a1c'; g.fillRect(0, y0, W, 1); g.fillRect(0, y0 + T - 1, W, 1);
-      }
-      // two roads
-      for (const [from, n] of [[6, 2], [10, 3]]) {
-        g.fillStyle = '#26262c'; g.fillRect(0, from * T, W, n * T);
-        for (let i = 0; i < n * 100; i++) { g.fillStyle = rnd() < 0.5 ? '#303038' : '#1e1e24'; g.fillRect(Math.floor(rnd() * W), from * T + Math.floor(rnd() * n * T), 1, 1); }
-        g.fillStyle = '#ffd23b'; g.fillRect(0, from * T + 1, W, 1);
-        g.fillStyle = '#e8e8e8'; for (let r = from + 1; r < from + n; r++) for (let x = 2; x < W; x += 16) g.fillRect(x, r * T, 8, 1);
-      }
-      // railway: gravel, sleepers, rails
-      g.fillStyle = '#4a3a30'; g.fillRect(0, 8 * T, W, T);
-      for (let i = 0; i < 260; i++) { g.fillStyle = rnd() < 0.5 ? '#6a5a4a' : '#2a201a'; g.fillRect(Math.floor(rnd() * W), 8 * T + Math.floor(rnd() * T), 1, 1); }
-      for (let x = 2; x < W; x += 8) { g.fillStyle = '#6a3a16'; g.fillRect(x, 8 * T + 2, 4, 12); g.fillStyle = '#2a1204'; g.fillRect(x + 4, 8 * T + 2, 1, 12); }
-      for (const y of [4, 11]) { g.fillStyle = '#d8d8e8'; g.fillRect(0, 8 * T + y, W, 1); g.fillStyle = '#6a6a7a'; g.fillRect(0, 8 * T + y + 1, W, 1); }
+      [...route.rows].forEach((kind, i, all) => {
+        const row = i + 2, y0 = row * T;
+        if (kind === 'w') { g.fillStyle = '#081a5a'; g.fillRect(0, y0, W, T); }
+        else if (kind === 'g') { // grass with flowers
+          g.fillStyle = '#2a8a2a'; g.fillRect(0, y0, W, T);
+          for (let y = 0; y < T; y++) for (let x = (y % 2); x < W; x += 2) if (rnd() < 0.35) { g.fillStyle = '#1f6e22'; g.fillRect(x, y0 + y, 1, 1); }
+          g.fillStyle = '#5ad84a'; for (let x = 3 + row; x < W; x += 11) { g.fillRect(x, y0 + 4 + (x % 5), 1, 3); g.fillRect(x + 1, y0 + 5 + (x % 5), 1, 2); }
+          for (let x = 7 + row; x < W; x += 23) { g.fillStyle = x % 2 ? '#ffffff' : '#ffe24a'; g.fillRect(x, y0 + 9, 1, 1); g.fillRect(x - 1, y0 + 10, 3, 1); g.fillRect(x, y0 + 11, 1, 1); }
+          g.fillStyle = '#1a5a1c'; g.fillRect(0, y0, W, 1); g.fillRect(0, y0 + T - 1, W, 1);
+        } else if (kind === 'a') { // road
+          g.fillStyle = '#26262c'; g.fillRect(0, y0, W, T);
+          for (let k = 0; k < 100; k++) { g.fillStyle = rnd() < 0.5 ? '#303038' : '#1e1e24'; g.fillRect(Math.floor(rnd() * W), y0 + Math.floor(rnd() * T), 1, 1); }
+          if (all[i - 1] !== 'a') { g.fillStyle = '#ffd23b'; g.fillRect(0, y0 + 1, W, 1); }
+          else { g.fillStyle = '#e8e8e8'; for (let x = 2; x < W; x += 16) g.fillRect(x, y0, 8, 1); }
+        } else { // railway: gravel, sleepers, rails
+          g.fillStyle = '#4a3a30'; g.fillRect(0, y0, W, T);
+          for (let k = 0; k < 260; k++) { g.fillStyle = rnd() < 0.5 ? '#6a5a4a' : '#2a201a'; g.fillRect(Math.floor(rnd() * W), y0 + Math.floor(rnd() * T), 1, 1); }
+          for (let x = 2; x < W; x += 8) { g.fillStyle = '#6a3a16'; g.fillRect(x, y0 + 2, 4, 12); g.fillStyle = '#2a1204'; g.fillRect(x + 4, y0 + 2, 1, 12); }
+          for (const y of [4, 11]) { g.fillStyle = '#d8d8e8'; g.fillRect(0, y0 + y, W, 1); g.fillStyle = '#6a6a7a'; g.fillRect(0, y0 + y + 1, W, 1); }
+        }
+      });
       // pavement
       for (let x = 0; x < W + 16; x += 16) for (let y = 0; y < T; y += 8) {
         const ox = (y / 8) % 2 ? 8 : 0;
@@ -117,28 +135,25 @@ Arcade.register({
         g.fillStyle = '#9a9aa8'; g.fillRect(x + ox - 8, 13 * T + y, 15, 1); g.fillRect(x + ox - 8, 13 * T + y, 1, 7);
         g.fillStyle = '#4a4a56'; g.fillRect(x + ox + 7, 13 * T + y, 1, 8); g.fillRect(x + ox - 8, 13 * T + y + 7, 16, 1);
       }
-    }
+      if (route.night) { g.fillStyle = 'rgba(10,0,70,0.38)'; g.fillRect(0, 2 * T, W, 12 * T); g.fillStyle = '#fff2c0'; api.disc(g, 208, 7, 5, '#fff2c0'); api.disc(g, 206, 6, 4, '#000'); }
+      return bg;
+    });
+    let route;
 
     const lanes = [];
     let level = 1, score = 0, lives = 4, best = api.best;
     let nests, px, row, hop, face, timer, dead, deadT, deadWater, maxRow, holdT, msg, msgT, bug, bugT, extraGiven;
 
     function buildLanes() {
-      const sp = 1 + (level - 1) * 0.15;
-      const L = (row, kind, speed, count, len, spr) => {
+      const sp = 1 + (level - 1) * 0.12;
+      route = ROUTES[(level - 1) % ROUTES.length];
+      lanes.length = 0;
+      for (const [r, kind, speed, count, len, spr] of route.lanes) {
+        if (kind === 'train') { lanes[r] = { kind, speed: 250 * sp, items: [{ x: -999, len: 176 }], wait: r === 8 ? 4 : 6.5 }; continue; }
         const items = [];
-        for (let i = 0; i < count; i++) items.push({ x: i * (P / count) + (row * 37) % 50, len, sink: kind === 'pad' && i === 0, ph: i });
-        lanes[row] = { kind, speed: speed * sp, items, spr };
-      };
-      L(12, 'car', -32, 3, 16, sedanY);
-      lanes[8] = { kind: 'train', speed: 250 * sp, items: [{ x: -999, len: 176 }], wait: 4 };
-      L(11, 'car', 26, 3, 16, dozer);
-      L(10, 'car', -44, 3, 16, sedanP);
-      L(7, 'car', 74, 1, 16, racer);
-      L(6, 'truck', -30, 2, 32, truck);
-      L(4, 'log', 26, 3, 48, null);
-      L(3, 'pad', -36, 4, 30, null);
-      L(2, 'log', 34, 2, 80, null);
+        for (let i = 0; i < count; i++) items.push({ x: i * (P / count) + (r * 37) % 50, len, sink: kind === 'pad' && i === 0, ph: i, croc: spr === 'croc' && i === 0 });
+        lanes[r] = { kind, speed: speed * sp, items, spr: spr === 'croc' ? null : spr };
+      }
     }
     function respawn() { px = 112; row = 13; hop = null; face = 0; timer = 30; dead = false; maxRow = 13; holdT = 0; }
     function newLevel() { nests = [0, 0, 0, 0]; buildLanes(); respawn(); }
@@ -155,7 +170,11 @@ Arcade.register({
     }
     function platformAt(r, x) {
       const ln = lanes[r];
-      for (const it of ln.items) if (x > it.x + 3 && x < it.x + it.len - 3 && sinkState(it, clock) < 2) return ln;
+      for (const it of ln.items) {
+        let from = it.x + 3, to = it.x + it.len - 3;
+        if (it.croc) { if (ln.speed > 0) to = it.x + it.len - 17; else from = it.x + 17; } // not on the jaws
+        if (x > from && x < to && sinkState(it, clock) < 2) return ln;
+      }
       return null;
     }
     function addScore(n) {
@@ -165,7 +184,7 @@ Arcade.register({
 
     return {
       get score() { return score; },
-      get dbg() { return { lanes, row, px, nests, dead, put(r, x) { row = r; px = x; hop = null; dead = false; } }; },
+      get dbg() { return { lanes, row, px, nests, dead, route, put(r, x) { row = r; px = x; hop = null; dead = false; }, goto(n) { level = n; newLevel(); } }; },
       update(dt) {
         clock += dt;
         if (msgT > 0) msgT -= dt;
@@ -219,7 +238,7 @@ Arcade.register({
               nests[i] = 1; addScore(50 + Math.floor(timer * 2) * 10);
               if (bug === i) { addScore(200); bug = -1; msg = 'BUG +200'; msgT = 1; }
               api.sfx.chirp(); api.sfx.coin();
-              if (nests.every(n => n)) { addScore(1000); level++; api.sfx.win(); msg = 'LEVEL ' + level; msgT = 2; newLevel(); }
+              if (nests.every(n => n)) { addScore(1000); level++; api.sfx.win(); newLevel(); msg = 'LEVEL ' + level + '  ' + route.name; msgT = 2.5; }
               else respawn();
               return;
             }
@@ -239,10 +258,10 @@ Arcade.register({
       },
       draw(ctx) {
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(bg, 0, 0);
+        ctx.drawImage(bgs[(level - 1) % ROUTES.length], 0, 0);
         // twinkling water ripples
         const wo = Math.floor(clock * 10);
-        for (let r = 2; r <= 4; r++) for (let x = (r * 29 + wo) % 32 - 32; x < W; x += 32) {
+        for (let r = 2; r <= 12; r++) if (route.rows[r - 2] === 'w') for (let x = (r * 29 + wo) % 32 - 32; x < W; x += 32) {
           ctx.fillStyle = '#1e40b0'; ctx.fillRect(x, r * T + 4, 3, 1); ctx.fillRect(x + 3, r * T + 3, 2, 1);
           ctx.fillStyle = '#3a64d8'; ctx.fillRect(x + 14, r * T + 11, 2, 1); ctx.fillRect(x + 16, r * T + 10, 3, 1);
         }
@@ -260,6 +279,8 @@ Arcade.register({
               if (ln.wait <= 0) for (let k = 0; k < 4; k++) api.spr(ctx, k === 3 ? engineCar : coach, x + k * 44, y + 1);
               const warn = ln.wait < 1.6, blink = Math.floor(clock * 8) % 2;
               for (const sx of [2, W - 8]) { api.box(ctx, sx, y + 1, 6, 5, warn && blink ? '#ff2a2a' : '#4a1010', warn && blink ? '#ffb0b0' : null, null, '#101018'); ctx.fillStyle = '#c8c8d8'; ctx.fillRect(sx + 2, y + 7, 2, 6); }
+            } else if (it.croc) {
+              api.spr(ctx, it.len > 60 ? crocLong : crocImg, x, y + 2, ln.speed < 0);
             } else if (ln.kind === 'log') {
               api.spr(ctx, logL, x, y + 3);
               for (let k = 8; k < it.len - 8; k += 8) api.spr(ctx, logM, x + k, y + 3);
@@ -293,7 +314,7 @@ Arcade.register({
         const tw = Math.max(0, timer / 30) * 90;
         ctx.fillStyle = timer < 8 ? '#ff3b3b' : '#4cff6b'; ctx.fillRect(W - 34 - tw, 14 * T + 5, tw, 6);
         api.text(ctx, 'TIME', W - 4, 14 * T + 4, '#ffd23b', 8, 'right');
-        if (msgT > 0) { ctx.fillStyle = '#000'; ctx.fillRect(68, 7 * T + 2, 88, T - 4); api.text(ctx, msg, 112, 7 * T + 4, '#ffd23b', 8, 'center'); }
+        if (msgT > 0) { ctx.fillStyle = '#000'; ctx.fillRect(12, 7 * T + 2, 200, T - 4); api.text(ctx, msg, 112, 7 * T + 4, '#ffd23b', 8, 'center'); }
       },
     };
   },

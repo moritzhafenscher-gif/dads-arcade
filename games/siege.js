@@ -32,10 +32,21 @@ Arcade.register({
         return { x: 30 + i * 69, y: 192, w: bw, h: bh, px };
       });
     }
+    // five ways the night army lines up
+    const FORMS = [
+      ['###', '######', '#########', '##########', '#########'],
+      ['#########', '#########', '#########', '#########'],
+      ['####..####', '####..####', '####..####', '####..####', '####..####'],
+      ['##', '#####', '########', '##########', '########', '#####'],
+      ['#.#.#.#.#.', '.#.#.#.#.#', '#.#.#.#.#.', '.#.#.#.#.#', '##########', '##########'],
+    ];
     function newWave() {
       wave++; aliens = [];
       const top = 46 + Math.min(5, wave - 1) * 8;
-      [3, 6, 9, 10, 9].forEach((n, r) => { for (let c = 0; c < n; c++) aliens.push({ x: Math.round(W / 2 - n * 8.5 + c * 17 + 3), y: top + r * 14, kind: r < 1 ? 0 : r < 3 ? 1 : 2, alive: true }); });
+      const rows = FORMS[(wave - 1) % FORMS.length];
+      rows.forEach((line, r) => [...line].forEach((ch, c) => {
+        if (ch === '#') aliens.push({ x: Math.round(W / 2 - line.length * 8.5 + c * 17 + 3), y: top + r * (rows.length > 5 ? 12 : 14), kind: r < 1 ? 0 : r < 3 ? 1 : 2, alive: true });
+      }));
       dir = 1; stepT = 0; frame = 0; beat = 0; shot = null; bombs = []; ship = null; shipT = 18;
       if (wave === 1 || wave % 3 === 1) makeBunkers();
     }
@@ -63,7 +74,7 @@ Arcade.register({
 
     return {
       get score() { return score; },
-      get dbg() { return { aliens, pl, state }; },
+      get dbg() { return { aliens, pl, state, goto(k) { wave = k - 1; newWave(); state = 'play'; } }; },
       update(dt) {
         clock += dt;
         for (const b of booms) b.t += dt; booms = booms.filter(b => b.t < 0.5);

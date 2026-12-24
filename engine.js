@@ -239,12 +239,14 @@
   addEventListener('keyup', e => { const k = keyMap[e.code]; if (k) keyHeld[k] = false; });
 
   const pointers = new Map();
-  let padMode = 'four';
+  let padMode = 'four', diagonals = false;
   function recomputeTouch() {
     KEYS.forEach(k => { touchHeld[k] = false; });
     let slider = null;
     const padEl = $('pad'), pr = padEl.getBoundingClientRect();
     for (const p of pointers.values()) {
+      const el = document.elementFromPoint(p.x, p.y), btn = el && el.closest && el.closest('.btn');
+      if (btn && !btn.hidden) { touchHeld[btn.dataset.k] = true; continue; } // a thumb on a button always means the button
       const m = padMode === 'slider' ? 10 : 30;
       if (padMode !== 'none' && p.x > pr.left - m && p.x < pr.right + m && p.y > pr.top - m && p.y < pr.bottom + m) {
         if (padMode === 'slider') { slider = Math.min(1, Math.max(0, (p.x - pr.left - pr.width * 0.11) / (pr.width * 0.78))); continue; }
@@ -255,16 +257,18 @@
           continue;
         }
         const dist = Math.hypot(dx, dy); if (dist < pr.width * 0.12) continue;
-        const ang = Math.atan2(dy, dx) * 180 / Math.PI; // 8-way with generous diagonals
+        const ang = Math.atan2(dy, dx) * 180 / Math.PI;
+        if (!diagonals) { // one direction only: the arrow your thumb is closest to
+          if (Math.abs(dx) > Math.abs(dy)) touchHeld[dx < 0 ? 'left' : 'right'] = true; else touchHeld[dy < 0 ? 'up' : 'down'] = true;
+          continue;
+        }
+        // 8-way with generous diagonals, for games that move freely or turn and thrust at once
         if (ang > -67.5 && ang < 67.5) touchHeld.right = true;
         if (ang > 112.5 || ang < -112.5) touchHeld.left = true;
         if (ang > 22.5 && ang < 157.5) touchHeld.down = true;
         if (ang < -22.5 && ang > -157.5) touchHeld.up = true;
         continue;
       }
-      const el = document.elementFromPoint(p.x, p.y);
-      const b = el && el.closest && el.closest('.btn');
-      if (b && !b.hidden) touchHeld[b.dataset.k] = true;
     }
     input.slider = slider;
     document.querySelectorAll('#pad .arr').forEach(el => {
@@ -334,12 +338,13 @@
     $('menu').hidden = true; $('game').hidden = false;
     $('gTitle').textContent = def.title;
     const c = def.controls;
-    padMode = c.pad || 'none';
+    padMode = c.pad || 'none'; diagonals = padMode === 'three' || !!c.diagonals;
     const padEl = $('pad'), names = c.labels; padEl.className = names ? 'named' : padMode === 'four' ? '' : padMode; padEl.hidden = padMode === 'none';
     padEl.querySelector('.u').textContent = names ? names.up : '▲'; padEl.querySelector('.d').textContent = names ? names.down : '▼';
     const ba = document.querySelector('.btn.a'), bb = document.querySelector('.btn.b');
     ba.textContent = c.a || ''; ba.hidden = !c.a; bb.textContent = c.b || ''; bb.hidden = !c.b;
     $('hint').textContent = c.hint || '';
+    $('controls').classList.toggle('two', !!(c.a && c.b));
     $('controls').style.justifyContent = padMode === 'none' ? 'center' : (padMode === 'slider' || (!c.a && !c.b) ? 'center' : 'space-between');
     cur = { def, inst: null, buf: null, scan: null, paused: false, over: false };
     layout();
@@ -359,7 +364,10 @@
     $('game').hidden = true; $('menu').hidden = false; renderMenu();
   }
   function goMenu() { if (location.hash) history.back(); else closeGame(); }
-  addEventListener('hashchange', () => { if (!location.hash && cur) closeGame(); });
+  addEventListener('hashchange', () => {
+    if (location.hash || !cur) return;
+    if (!cur.paused && !cur.over) { location.hash = 'play-' + cur.def.id; togglePause(true); } else closeGame();
+  });
 
   function gameOver(score) {
     if (!cur || cur.over) return;
@@ -371,6 +379,7 @@
       <div class="big" style="color:var(--accent)">${isNew ? 'NEW HIGH SCORE!' : 'Best ' + best}</div>
       <div class="row"><button id="again">Play again</button><button class="alt" id="toMenu">Menu</button></div>`);
     $('again').onclick = restart; $('toMenu').onclick = goMenu;
+    const o = $('overlay'); o.classList.add('wait'); setTimeout(() => o.classList.remove('wait'), 800);
   }
   // a high score also counts when the game is left or interrupted before GAME OVER
   function keepBest() {
@@ -390,7 +399,7 @@
       $('resume').onclick = () => togglePause(false); $('toMenu').onclick = goMenu;
     } else hideOverlay();
   }
-  function showOverlay(html) { const o = $('overlay'); o.innerHTML = html; o.hidden = false; }
+  function showOverlay(html) { const o = $('overlay'); o.classList.remove('wait'); o.innerHTML = html; o.hidden = false; }
   function hideOverlay() { $('overlay').hidden = true; $('overlay').innerHTML = ''; }
   document.addEventListener('visibilitychange', () => { if (document.hidden && cur) togglePause(true); });
 
@@ -429,8 +438,10 @@
         for (let i = 0; i < (def.previewFrames || 40); i++) inst.update(DT);
         const buf = document.createElement('canvas'); buf.width = def.w; buf.height = def.h;
         const bx = buf.getContext('2d'); bx.fillStyle = '#000'; bx.fillRect(0, 0, def.w, def.h); inst.draw(bx);
-        const x = pc.getContext('2d'), sc = 200 / def.h; x.imageSmoothingEnabled = true; // smooth: keeps small text readable when shrunk x.fillStyle = '#000'; x.fillRect(0, 0, 320, 200);
-        x.drawImage(buf, 0, 0, def.w, def.h * 0.78, (320 - def.w * sc * 1.28) / 2, 0, def.w * sc * 1.28, 200);
+        const x = pc.getContext('2d'), top = def.h * 0.12, sc = Math.min(320 / def.w, 200 / (def.h - top)), pw = def.w * sc, ph = (def.h - top) * sc; // cut the score line, keep the player
+        x.imageSmoothingEnabled = true; // smooth: keeps small text readable when shrunk
+        x.fillStyle = '#000'; x.fillRect(0, 0, 320, 200);
+        x.drawImage(buf, 0, top, def.w, def.h - top, (320 - pw) / 2, (200 - ph) / 2, pw, ph);
       } catch (e) { console.error('preview', def.id, e); }
     });
     $('soundBtn').textContent = 'Sound: ' + (soundOn ? 'ON' : 'OFF');

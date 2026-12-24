@@ -38,15 +38,30 @@ Arcade.register({
     const stars = Array.from({ length: 70 }, () => ({ x: Math.random() * W, y: Math.random() * H, v: 20 + Math.random() * 60, c: api.pick(['#fff', '#ffd23b', '#3bc8ff', '#ff6bd8', '#6bff9a']) }));
 
     let score = 0, lives = 3, stage = 0, best = api.best, clock = 0, extra = [15000, 50000];
-    let ship, shots, ebul, foes, booms, divT, spawnQ, stageT, deadT, sway = 0, msg = '', msgT = 0;
+    let ship, shots, ebul, foes, booms, divT, spawnQ, stageT, deadT, sway = 0, msg = '', msgT = 0, form = 0, challenge = false, hits = 0, note = '', noteT = 0;
 
     function slotPos(e) {
       const breathe = 1 + 0.07 * Math.sin(clock * 1.6);
-      return { x: W / 2 + (e.col - 4.5) * 17 * breathe + Math.sin(sway) * 14, y: 40 + e.row * 16 * (0.95 + 0.05 * breathe) + Math.abs(e.col - 4.5) * 3.5 };
+      const c = e.col - 4.5, x = W / 2 + c * 17 * breathe + Math.sin(sway) * 14, y = 40 + e.row * 16 * (0.95 + 0.05 * breathe);
+      if (form === 1) return { x, y: 40 + e.row * 12 + (4.5 - Math.abs(c)) * 7 }; // arrowhead
+      if (form === 2) return { x: W / 2 + (c * 15 + Math.sign(c) * 13) + Math.sin(sway * 1.6) * 13, y: y + (e.col % 2) * 8 }; // two zig-zag wings
+      if (form === 3) return { x, y: y + 6 + Math.sin(e.col * 0.8 + clock * 2.4) * 8 }; // rolling wave
+      return { x, y: y + Math.abs(c) * 3.5 }; // arc
     }
     function newStage() {
-      stage++; foes = []; spawnQ = []; shots = []; ebul = []; divT = 4;
+      stage++; foes = []; spawnQ = []; shots = []; ebul = []; divT = 1.5;
       msg = 'WAVE ' + stage; msgT = 2.2;
+      challenge = stage % 4 === 3; hits = 0;
+      if (challenge) { // bonus wave: they only fly past, hit as many as you can
+        msg = 'BONUS WAVE!';
+        for (let g = 0; g < 4; g++) {
+          const side = g % 2 ? 1 : -1, high = g < 2, kind = ['drone', 'wasp', 'wasp', 'boss'][g];
+          const a = { x: W / 2 + side * 130, y: high ? 60 : 190 }, b = { x: W / 2 - side * 40, y: high ? 250 : 20 }, c = { x: W / 2 - side * 70, y: high ? 20 : 220 }, d = { x: W / 2 - side * 140, y: high ? 110 : 60 };
+          for (let i = 0; i < 8; i++) spawnQ.push({ t: 1.8 + g * 3 + i * 0.22, e: { kind, row: 0, col: i, hp: 1, st: 'fly', p: 0, path: [a, b, c], end: d, x: a.x, y: a.y, a: 0 } });
+        }
+        stageT = 0; return;
+      }
+      form = (stage - 1 - Math.floor((stage + 1) / 4)) % 4;
       const slots = [];
       for (const c of [1, 3, 6, 8]) slots.push({ kind: 'boss', row: 0, col: c });
       for (let r = 1; r <= 2; r++) for (let c = 1; c <= 8; c++) slots.push({ kind: 'wasp', row: r, col: c });
@@ -61,7 +76,7 @@ Arcade.register({
           const p0 = fromSide ? { x: side < 0 ? -12 : W + 12, y: 210 } : { x: W / 2 + side * 30, y: -14 };
           const p1 = fromSide ? { x: W / 2 + side * -10, y: 180 } : { x: W / 2 + side * 110, y: 150 };
           const p2 = fromSide ? { x: W / 2 + side * 90, y: 90 } : { x: W / 2 - side * 70, y: 190 };
-          spawnQ.push({ t: 1.6 + g * 2.4 + i * 0.13, e: { ...s, hp: kinds[s.kind].hp, st: 'enter', p: 0, path: [p0, p1, p2], x: p0.x, y: p0.y, a: 0 } });
+          spawnQ.push({ t: 1.0 + g * 1.5 + i * 0.12, e: { ...s, hp: kinds[s.kind].hp, st: 'enter', p: 0, path: [p0, p1, p2], x: p0.x, y: p0.y, a: 0 } });
         }
       }
       stageT = 0;
@@ -83,7 +98,7 @@ Arcade.register({
 
     return {
       get score() { return score; },
-      get dbg() { return { ship, foes }; },
+      get dbg() { return { ship, foes, form, challenge, goto(n) { stage = n - 1; newStage(); } }; },
       update(dt) {
         clock += dt; stageT += dt; sway += dt * 0.9; if (msgT > 0) msgT -= dt;
         for (const s of stars) { s.y += s.v * dt; if (s.y > H) { s.y = 0; s.x = Math.random() * W; } }
@@ -119,7 +134,12 @@ Arcade.register({
         }
         for (const e of foes) {
           const sp = slotPos(e);
-          if (e.st === 'enter') {
+          if (e.st === 'fly') {
+            e.p += dt / 3.4;
+            const pt = bez(e.path, Math.min(1, e.p), e.end);
+            e.a = Math.atan2(pt.y - e.y, pt.x - e.x); e.x = pt.x; e.y = pt.y;
+            if (e.p >= 1) e.dead = true;
+          } else if (e.st === 'enter') {
             e.p += dt / 1.9;
             const end = { x: sp.x, y: sp.y };
             const pt = bez(e.path, Math.min(1, e.p), end);
@@ -148,13 +168,14 @@ Arcade.register({
           for (const s of shots) {
             if (!s.hit && Math.abs(s.x - e.x) < 7 && Math.abs(s.y - e.y) < 6) {
               s.hit = true; e.hp--;
+              if (e.hp <= 0 && challenge) hits++;
               if (e.hp <= 0) {
                 e.dead = true; const k = kinds[e.kind]; addScore(e.st === 'dive' ? (e.kind === 'boss' ? 400 : k.pts * 2) : k.pts);
                 boom(e.x, e.y, e.kind === 'boss'); api.sfx[e.kind === 'boss' ? 'boom' : 'small']();
               } else api.sfx.clang();
             }
           }
-          if (ship.alive && !e.dead && Math.abs(e.x - ship.x) < 9 && Math.abs(e.y - PY) < 8) { e.dead = true; boom(e.x, e.y); killShip(); }
+          if (ship.alive && !e.dead && e.st !== 'fly' && Math.abs(e.x - ship.x) < 9 && Math.abs(e.y - PY) < 8) { e.dead = true; boom(e.x, e.y); killShip(); }
         }
         shots = shots.filter(s => !s.hit);
         foes = foes.filter(e => !e.dead);
@@ -162,13 +183,17 @@ Arcade.register({
         ebul = ebul.filter(b => b.y < H + 5);
         for (const b of booms) b.t += dt;
         booms = booms.filter(b => b.t < 0.5);
-        if (!foes.length && spawnQ.every(q => q.done) && ship.alive) { addScore(0); api.sfx.win(); api.sfx.warp(); newStage(); }
+        if (!foes.length && spawnQ.every(q => q.done) && ship.alive) {
+          if (challenge) { const bonus = hits * 100 + (hits === 32 ? 3000 : 0); addScore(bonus); note = (hits === 32 ? 'PERFECT! ' : hits + ' HITS ') + bonus; noteT = 2.5; }
+          api.sfx.win(); api.sfx.warp(); newStage();
+        }
+        if (noteT > 0) noteT -= dt;
       },
       draw(ctx) {
         for (const s of stars) if ((Math.floor(clock * 3 + s.x) % 5)) { ctx.fillStyle = s.c; ctx.fillRect(s.x, s.y, 1, 1); }
         const fr = Math.floor(clock * 3) % 2;
         for (const e of foes) {
-          const spr = e.kind === 'boss' && e.hp === 1 ? hurtBoss[0] : kinds[e.kind].f[e.st === 'form' ? fr : 0];
+          const spr = e.kind === 'boss' && e.hp === 1 && !challenge ? hurtBoss[0] : kinds[e.kind].f[e.st === 'form' ? fr : 0];
           ctx.save(); ctx.translate(Math.round(e.x), Math.round(e.y));
           if (e.st !== 'form') ctx.rotate(e.a + Math.PI / 2);
           api.spr(ctx, spr, -Math.floor(spr.width / 2), -Math.floor(spr.height / 2)); ctx.restore();
@@ -187,6 +212,7 @@ Arcade.register({
         for (let i = 0; i < lives - (ship.alive ? 1 : 0); i++) { ctx.fillStyle = '#1fc8b8'; ctx.fillRect(5 + i * 10, H - 8, 7, 4); ctx.fillStyle = '#ff8a1f'; ctx.fillRect(8 + i * 10, H - 11, 1, 3); }
         api.text(ctx, 'WAVE ' + stage, W - 4, H - 10, '#ffd23b', 7, 'right');
         if (msgT > 0) api.text(ctx, msg, W / 2, 150, '#3bc8ff', 12, 'center');
+        if (noteT > 0) api.text(ctx, note, W / 2, 168, '#ffd23b', 10, 'center');
         if (!ship.alive && lives > 0 && deadT <= 0) api.text(ctx, 'READY', W / 2, 160, '#ff3b3b', 11, 'center');
       },
     };

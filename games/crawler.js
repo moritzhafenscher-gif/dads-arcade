@@ -1,7 +1,7 @@
 /* GARDEN CRAWLER — a giant caterpillar zig-zags down through the flower beds. Shoot it to bits! */
 Arcade.register({
   id: 'crawler', title: 'Garden Crawler', w: 224, h: 256,
-  controls: { pad: 'four', a: 'FIRE', hint: 'Move in the bottom area, hold FIRE' },
+  controls: { pad: 'four', diagonals: true, a: 'FIRE', hint: 'Move in the bottom area, hold FIRE' },
   help: 'Shoot the caterpillar. Each piece you hit sprouts a flower and the caterpillar splits. Heads are worth 100. Watch out for the zig-zag bee and the falling acorns!',
   previewFrames: 120,
   create(api) {
