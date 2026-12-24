@@ -345,11 +345,11 @@
     girder: ['Baustelle', 'Pyramide', 'Schiefe Balken', 'Aufzuege', 'Foerderband', 'Zwei Tuerme', 'Funkenturm', 'Sanduhr', 'Zickzack', 'Treppe', 'Doppelband', 'Inseln', 'Funkengasse', 'Seilbahn', 'Lange Leitern', 'Roboterthron', 'Wilde Schraege', 'Roboterhoehle'],
     swarm: ['Bogen', 'Mutterschiff', 'Pfeil', 'Meteorsturm', 'Fluegel', 'Kreuzfeuer', 'Welle', 'Weltraumwurm', 'Trichter', 'Minenfeld', 'Ringe', 'Felsentunnel', 'Schaukel', 'Krone'],
     tower: ['Bambushain', 'Aufstieg', 'Sonnentempel', 'Kaputte Bruecke', 'Schneepass', 'Huegel', 'Kristallhoehle', 'Abstieg', 'Drachenpalast', 'Fallenhalle', 'Kirschgarten', 'Kampfring', 'Vulkan', 'Mondbruecke', 'Donnergipfel', 'Himmelsthron'],
-    maze: ['Ziegelkeller', 'Rundkeller', 'Gartenlabyrinth', 'Riesenlabyrinth', 'Violette Gaenge', 'Das Kreuz', 'Steinburg', 'Dunkelkeller', 'Eisgrotte', 'Schmetterling', 'Rosenhof', 'Zaubertore', 'Goldmine', 'Diamant', 'Blaue Stadt', 'Saeulenhalle', 'Lavakeller', 'Smaragd', 'Holzscheune', 'Zauberschloss'],
-    rocks: ['Freier Raum', 'Vier Saeulen', 'Zwei Mauern', 'Deckel', 'Kreuz', 'Ecken', 'Stufen', 'Truemmerfeld'],
-    shield: ['Heimatland', 'Zwei Fluegel', 'Ostwacht', 'Mitte', 'Wueste', 'Schwarze Nacht', 'Eismeer', 'Drei Werfer'],
-    crawler: ['Wildwuchs', 'Beete', 'Raute', 'Spaliere', 'Kreuzweg', 'Gitter', 'Hexenringe', 'Steingarten'],
-    bricks: ['Mauer 1', 'Schieber', 'Mauer 2', 'Karussell', 'Mauer 3', 'Steinmonster', 'Mauer 4', 'Lawine', 'Mauer 5', 'Flipper', 'Mauer 6', 'Festung', 'Mauer 7', 'Zaubertore', 'Mauer 8', 'Pendel', 'Mauer 9', 'Spirale', 'Mauer 10', 'Bienenschwarm']
+    maze: ['Ziegelkeller', 'Rundkeller', 'Garten', 'Riesig', 'Violette Gaenge', 'Das Kreuz', 'Steinburg', 'Dunkelkeller', 'Eisgrotte', 'Schmetterling', 'Rosenhof', 'Zaubertore', 'Goldmine', 'Diamant', 'Blaue Stadt', 'Saeulenhalle', 'Lavakeller', 'Smaragd', 'Holzscheune', 'Zauberschloss'],
+    rocks: ['Freier Raum', 'Schwarzes Loch', 'Vier Saeulen', 'Drehbalken', 'Zwei Mauern', 'Wanderwaende', 'Deckel', 'Riesenbrocken', 'Kreuz', 'Kristalljagd', 'Ecken', 'Meteorschauer', 'Stufen', 'Vier Kammern', 'Truemmerfeld', 'Enger Raum'],
+    shield: ['Heimatland', 'Himmelsinsel', 'Zwei Fluegel', 'Bergdoerfer', 'Ostwacht', 'Untertassen', 'Mitte', 'Meteorkoenig', 'Wueste', 'Von der Seite', 'Schwarze Nacht', 'Gummimeteore', 'Eismeer', 'Himmelsdrache', 'Drei Werfer', 'Fahrender Werfer'],
+    crawler: ['Wildwuchs', 'Heckengarten', 'Beete', 'Teich', 'Raute', 'Zwillinge', 'Spaliere', 'Raupenkoenigin', 'Kreuzweg', 'Nachtgarten', 'Gitter', 'Raupenschwarm', 'Hexenringe', 'Eichelsturm', 'Steingarten'],
+    bricks: ['Mauer 1', 'Schieber', 'Mauer 2', 'Karussell', 'Mauer 3', 'Steinmonster', 'Mauer 4', 'Lawine', 'Mauer 5', 'Flipper', 'Mauer 6', 'Festung', 'Mauer 7', 'Zaubertore', 'Mauer 8', 'Pendel', 'Mauer 9', 'Spirale', 'Mauer 10', 'Bienen']
       .concat(numbered('Mauer', 30).slice(10)),
     siege: ['Pyramide', 'Zangengriff', 'Block', 'Karussell', 'Zwei Trupps', 'Nachtwurm', 'Raute', 'Sturzflug', 'Schachbrett', 'Kuerbiskoenig', 'Trichter', 'Geisterstunde', 'Saeulen', 'Huepfkuerbisse', 'Stern', 'Nachtregen', 'Zangen', 'Festung'],
   };
