@@ -16,6 +16,28 @@ Arcade.register({
       if (o.x < m) { o.x = m; hit(0); o.vx = Math.abs(o.vx) * keep; } if (o.x > W - m) { o.x = W - m; hit(1); o.vx = -Math.abs(o.vx) * keep; }
       if (o.y < TOP + m) { o.y = TOP + m; hit(2); o.vy = Math.abs(o.vy) * keep; } if (o.y > H - m) { o.y = H - m; hit(3); o.vy = -Math.abs(o.vy) * keep; }
     };
+    // eight arenas: solid blocks [x, y, width, height] and a wall colour
+    const ARENAS = [
+      { col: '#3b6bff', blocks: [] },
+      { col: '#d83a9a', blocks: [[52, 64, 18, 18], [154, 64, 18, 18], [52, 190, 18, 18], [154, 190, 18, 18]] },
+      { col: '#20b870', blocks: [[40, 80, 8, 112], [176, 80, 8, 112]] },
+      { col: '#e0902a', blocks: [[62, 62, 100, 8], [62, 200, 100, 8]] },
+      { col: '#8a5ae8', blocks: [[30, 130, 44, 8], [150, 130, 44, 8], [108, 40, 8, 44], [108, 188, 8, 44]] },
+      { col: '#e8485a', blocks: [[34, 50, 40, 8], [34, 50, 8, 40], [150, 214, 40, 8], [182, 182, 8, 40], [150, 50, 40, 8], [182, 50, 8, 40], [34, 214, 40, 8], [34, 182, 8, 40]] },
+      { col: '#30b8d8', blocks: [[0, 92, 56, 8], [168, 172, 56, 8], [84, 56, 56, 8], [84, 208, 56, 8]] },
+      { col: '#c8b830', blocks: [[46, 66, 14, 14], [164, 108, 14, 14], [58, 196, 14, 14], [146, 204, 14, 14], [120, 52, 14, 14], [28, 138, 14, 14]] },
+    ];
+    let arena = ARENAS[0], off = 0;
+    const solid = (x, y, m) => arena.blocks.some(([bx, by, bw, bh]) => x > bx - m && x < bx + bw + m && y > by - m && y < by + bh + m);
+    const bump = (o, m, keep = 1) => { // push out of a block on the nearest side
+      for (const [bx, by, bw, bh] of arena.blocks) {
+        const l = o.x - (bx - m), r = bx + bw + m - o.x, u = o.y - (by - m), d = by + bh + m - o.y;
+        if (l <= 0 || r <= 0 || u <= 0 || d <= 0) continue;
+        const k = Math.min(l, r, u, d);
+        if (k === l) { o.x = bx - m; o.vx = -Math.abs(o.vx) * keep; } else if (k === r) { o.x = bx + bw + m; o.vx = Math.abs(o.vx) * keep; }
+        else if (k === u) { o.y = by - m; o.vy = -Math.abs(o.vy) * keep; } else { o.y = by + bh + m; o.vy = Math.abs(o.vy) * keep; }
+      }
+    };
     const inside = (o) => o.x > 0 && o.x < W && o.y > TOP && o.y < H;
     const SIZES = { 3: { r: 15, pts: 20, v: 22 }, 2: { r: 8, pts: 50, v: 38 }, 1: { r: 4, pts: 100, v: 58 } };
 
@@ -26,10 +48,11 @@ Arcade.register({
       return { size, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, rot: 0, vr: api.rnd(-1, 1), pts };
     }
     function newWave() {
-      wave++; rocks = [];
+      wave++; rocks = []; arena = ARENAS[(wave - 1 + off) % ARENAS.length];
+      if (ship.alive) { ship.x = W / 2; ship.y = H / 2; ship.vx = ship.vy = 0; }
       const n = Math.min(11, 3 + wave);
       for (let i = 0; i < n; i++) {
-        let x, y; do { x = api.rnd(15, W - 15); y = api.rnd(TOP + 15, H - 15); } while (Math.hypot(x - W / 2, y - H / 2) < 70 || Math.hypot(x - ship.x, y - ship.y) < 70);
+        let x, y; let tries = 0; do { x = api.rnd(15, W - 15); y = api.rnd(TOP + 15, H - 15); } while (++tries < 200 && (Math.hypot(x - W / 2, y - H / 2) < 70 || Math.hypot(x - ship.x, y - ship.y) < 70 || solid(x, y, 16)));
         rocks.push(makeRock(3, x, y));
       }
       waveT = 0; ship.inv = Math.max(ship.inv, 1.5);
@@ -79,6 +102,7 @@ Arcade.register({
 
     return {
       get score() { return score; },
+      start(n) { off = n - 1; wave--; newWave(); },
       get dbg() { return { ship, rocks }; },
       update(dt) {
         clock += dt; waveT += dt;
@@ -93,12 +117,12 @@ Arcade.register({
           if (ship.thr) { ship.vx += Math.cos(ship.a) * 150 * dt; ship.vy += Math.sin(ship.a) * 150 * dt; if (Math.random() < 0.3) api.sfx.thrust(); }
           const sp = Math.hypot(ship.vx, ship.vy); if (sp > 160) { ship.vx *= 160 / sp; ship.vy *= 160 / sp; }
           ship.vx *= Math.pow(0.55, dt); ship.vy *= Math.pow(0.55, dt);
-          ship.x += ship.vx * dt; ship.y += ship.vy * dt; wall(ship, 11, 0.6);
+          ship.x += ship.vx * dt; ship.y += ship.vy * dt; wall(ship, 11, 0.6); bump(ship, 7, 0.6);
           ship.cool -= dt;
           if (I.pressed.a || (I.held.a && ship.cool <= -0.15)) {
             if (shots.length < (tripleT > 0 ? 15 : 5) && ship.cool <= 0) { for (const da of tripleT > 0 ? [-0.22, 0, 0.22] : [0]) shots.push({ x: ship.x + Math.cos(ship.a) * 7, y: ship.y + Math.sin(ship.a) * 7, vx: ship.vx + Math.cos(ship.a + da) * 230, vy: ship.vy + Math.sin(ship.a + da) * 230, t: 0.85 }); ship.cool = 0.12; api.sfx.zap(); }
           }
-          if (I.pressed.b) { ship.x = api.rnd(10, W - 10); ship.y = api.rnd(TOP + 10, H - 10); ship.vx = ship.vy = 0; api.sfx.warp(); burst(ship.x, ship.y, 8, '#3bc8ff'); }
+          if (I.pressed.b) { do { ship.x = api.rnd(14, W - 14); ship.y = api.rnd(TOP + 14, H - 14); } while (solid(ship.x, ship.y, 9)); ship.vx = ship.vy = 0; api.sfx.warp(); burst(ship.x, ship.y, 8, '#3bc8ff'); }
         } else {
           ship.respawn -= dt;
           if (ship.respawn <= 0) {
@@ -110,9 +134,9 @@ Arcade.register({
         zaps = zaps.map(z => Math.max(0, z - dt));
         for (const c of caps) { c.t -= dt; if (ship.alive && near(ship, c, 12)) { c.t = 0; take(c.k); } }
         caps = caps.filter(c => c.t > 0);
-        for (const s of shots) { s.x += s.vx * dt; s.y += s.vy * dt; s.t -= dt; if (!inside(s)) s.t = 0; }
+        for (const s of shots) { s.x += s.vx * dt; s.y += s.vy * dt; s.t -= dt; if (!inside(s) || solid(s.x, s.y, 1)) s.t = 0; }
         shots = shots.filter(s => s.t > 0);
-        for (const r of rocks) { r.x += r.vx * dt; r.y += r.vy * dt; r.rot += r.vr * dt; wall(r, SIZES[r.size].r); }
+        for (const r of rocks) { r.x += r.vx * dt; r.y += r.vy * dt; r.rot += r.vr * dt; wall(r, SIZES[r.size].r); bump(r, SIZES[r.size].r * 0.8); }
         for (let i = rocks.length - 1; i >= 0; i--) {
           const r = rocks[i], rad = SIZES[r.size].r;
           const s = shots.find(s => s.t > 0 && near(s, r, rad + 1));
@@ -130,7 +154,7 @@ Arcade.register({
         if (ufo) {
           ufo.x += ufo.vx * dt; ufo.turn -= dt;
           if (ufo.turn <= 0) { ufo.turn = api.rnd(0.8, 1.6); ufo.vy = api.pick([-30, 0, 30]); }
-          ufo.y += ufo.vy * dt; wall(ufo, 14); ufo.life -= dt;
+          ufo.y += ufo.vy * dt; wall(ufo, 14); bump(ufo, 8); ufo.life -= dt;
           if (Math.floor(clock * 8) % 2) api.sfx.tone(ufo.small ? 1400 : 900, 0.04, 'triangle', 0.025);
           ufo.fire -= dt;
           if (ufo.fire <= 0) {
@@ -145,7 +169,7 @@ Arcade.register({
           else if (ship.alive && near(ship, ufo, ur + 4)) { killShip(); ufo = null; }
           else if (ufo.life <= 0) { api.fx.ring(ufo.x, ufo.y, '#3bdc6b', 26); ufo = null; }
         }
-        for (const s of ushots) { s.x += s.vx * dt; s.y += s.vy * dt; s.t -= dt; if (!inside(s)) s.t = 0; else if (ship.alive && near(s, ship, 5)) { s.t = 0; killShip(); } }
+        for (const s of ushots) { s.x += s.vx * dt; s.y += s.vy * dt; s.t -= dt; if (!inside(s) || solid(s.x, s.y, 1)) s.t = 0; else if (ship.alive && near(s, ship, 5)) { s.t = 0; killShip(); } }
         ushots = ushots.filter(s => s.t > 0);
         for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.t -= dt; }
         bits = bits.filter(b => b.t > 0);
@@ -174,8 +198,9 @@ Arcade.register({
         ctx.fillStyle = '#ff6b3b'; for (const s of ushots) ctx.fillRect(s.x - 1, s.y - 1, 2, 2);
         for (const b of bits) { ctx.fillStyle = b.c; ctx.fillRect(b.x, b.y, 1, 1); }
         // solid energy walls
+        for (const [x, y, w, h] of arena.blocks) api.box(ctx, x, y, w, h, arena.col, '#ffffff', '#101030', '#000000');
         [[0, TOP, 3, H - TOP], [W - 3, TOP, 3, H - TOP], [0, TOP, W, 3], [0, H - 3, W, 3]].forEach(([x, y, w, h], i) => {
-          ctx.fillStyle = zaps[i] > 0 ? '#ffffff' : '#3b6bff'; ctx.fillRect(x, y, w, h);
+          ctx.fillStyle = zaps[i] > 0 ? '#ffffff' : arena.col; ctx.fillRect(x, y, w, h);
           ctx.fillStyle = zaps[i] > 0 ? '#3bc8ff' : '#9ab8ff'; const along = w > h ? w : h;
           for (let d = Math.floor(clock * 20) % 12; d < along; d += 12) ctx.fillRect(w > h ? x + d : x + 1, w > h ? y + 1 : y + d, w > h ? 4 : 1, w > h ? 1 : 4);
         });

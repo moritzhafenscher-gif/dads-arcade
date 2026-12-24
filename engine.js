@@ -339,12 +339,18 @@
   }
 
   // games with several maps let you pick one, so nobody has to clear level 1 to see the rest
+  const numbered = (word, n) => Array.from({ length: n }, (_, k) => word + ' ' + (k + 1));
   const MAPS = {
-    hop: ['Stadt', 'Breiter Fluss', 'Bahnhof', 'Autobahn bei Nacht'],
-    girder: ['Baustelle', 'Schiefe Balken', 'Foerderband', 'Funkenturm'],
-    tower: ['Bambushain', 'Sonnentempel', 'Schneepass', 'Kristallhoehle', 'Drachenpalast'],
-    maze: ['Ziegelkeller', 'Gartenlabyrinth', 'Violette Gaenge', 'Steinburg'],
-    bricks: ['Raute', 'Zinnen', 'Fluegel', 'Herz', 'Stahlband', 'Ring', 'Schachbrett', 'Kreuz', 'Kreis', 'Festung'],
+    hop: ['Stadt', 'Breiter Fluss', 'Bahnhof', 'Nachtautobahn', 'Winter', 'Sumpf', 'Wueste', 'Stossverkehr', 'Seerosensee', 'Grosser Bahnhof', 'Dschungel', 'Feuernacht'],
+    girder: ['Baustelle', 'Schiefe Balken', 'Foerderband', 'Funkenturm', 'Zickzack', 'Doppelband', 'Funkengasse', 'Lange Leitern', 'Wilde Schraege', 'Roboterhoehle'],
+    swarm: ['Bogen', 'Pfeil', 'Fluegel', 'Welle', 'Trichter', 'Ringe', 'Schaukel', 'Krone'],
+    tower: ['Bambushain', 'Sonnentempel', 'Schneepass', 'Kristallhoehle', 'Drachenpalast', 'Kirschgarten', 'Vulkan', 'Mondbruecke', 'Donnergipfel', 'Himmelsthron'],
+    maze: ['Ziegelkeller', 'Gartenlabyrinth', 'Violette Gaenge', 'Steinburg', 'Eisgrotte', 'Rosenhof', 'Goldmine', 'Blaue Stadt', 'Lavakeller', 'Smaragd', 'Holzscheune', 'Zauberschloss'],
+    rocks: ['Freier Raum', 'Vier Saeulen', 'Zwei Mauern', 'Deckel', 'Kreuz', 'Ecken', 'Stufen', 'Truemmerfeld'],
+    shield: ['Heimatland', 'Zwei Fluegel', 'Ostwacht', 'Mitte', 'Wueste', 'Schwarze Nacht', 'Eismeer', 'Drei Werfer'],
+    crawler: ['Wildwuchs', 'Beete', 'Raute', 'Spaliere', 'Kreuzweg', 'Gitter', 'Hexenringe', 'Steingarten'],
+    bricks: numbered('Mauer', 30),
+    siege: ['Pyramide', 'Block', 'Zwei Trupps', 'Raute', 'Schachbrett', 'Trichter', 'Saeulen', 'Stern', 'Zangen', 'Festung'],
   };
   function chooseMap() {
     const id = cur.def.id, names = MAPS[id], last = store.get('map_' + id, 1);
@@ -354,7 +360,7 @@
       b.onclick = () => { const n = +b.dataset.n; store.set('map_' + id, n); cur.choosing = false; cur.paused = false; hideOverlay(); startOn(n); sfx.coin(); Show.music.play(id); };
     });
   }
-  function startOn(n) { if (n > 1) cur.inst.dbg.goto(n); cur.map = n; }
+  function startOn(n) { cur.inst.start(n); cur.map = n; }
   function openGame(def, pushHash = true) {
     $('menu').hidden = true; $('game').hidden = false;
     $('gTitle').textContent = def.title;
@@ -521,7 +527,7 @@
       b.appendChild(pc);
       const nm = label(def.title, 2, '#fff', '#d8284f'); nm.className = 'name'; b.appendChild(nm);
       const best = store.get('best_' + def.id, 0), stars = medals(def.id, best); total += stars;
-      b.insertAdjacentHTML('beforeend', `<div class="best">BEST ${best}</div><div class="stars">${'★'.repeat(stars)}<i>${'★'.repeat(3 - stars)}</i></div>`);
+      b.insertAdjacentHTML('beforeend', `<div class="kinds">${MAPS[def.id].length} KARTEN</div><div class="best">BEST ${best}</div><div class="stars">${'★'.repeat(stars)}<i>${'★'.repeat(3 - stars)}</i></div>`);
       b.onclick = () => { audio(); sfx.coin(); openGame(def); };
       list.appendChild(b);
       const buf = document.createElement('canvas'); buf.width = def.w; buf.height = def.h;

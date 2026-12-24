@@ -7,12 +7,21 @@ Arcade.register({
   create(api) {
     const W = 224, H = 256, GY = 236;
     let score = 0, wave = 0, best = api.best, clock = 0, nextCity = 10000;
-    const cities = [16, 76, 112, 148, 208].map(x => ({ x, alive: true }));
-    const bases = [46, 178].map(x => ({ x, ammo: 14, alive: true }));
+    let cities = [16, 76, 112, 148, 208].map(x => ({ x, alive: true }));
+    let bases = [46, 178].map(x => ({ x, ammo: 14, alive: true }));
     let foes, ours, blasts, toSpawn, spawnT, state, stT, tally;
 
+    const LANDS = [
+      { c: [16, 76, 112, 148, 208], b: [46, 178] }, { c: [44, 76, 112, 148, 180], b: [14, 210] },
+      { c: [16, 48, 80, 144, 208], b: [112, 176] }, { c: [16, 48, 144, 176, 208], b: [80, 112] },
+      { c: [14, 46, 112, 178, 210], b: [80, 144] }, { c: [58, 90, 122, 154, 186], b: [20, 210] },
+      { c: [16, 48, 80, 112, 144], b: [180, 210] }, { c: [40, 72, 104, 152, 184], b: [14, 128, 210] },
+    ];
+    let off = 0;
     function newWave() {
-      wave++; foes = []; ours = []; blasts = [];
+      wave++; foes = [];
+      const land = LANDS[(wave - 1 + off) % LANDS.length]; // every wave is defended somewhere else
+      cities = land.c.map((x, i) => ({ x, alive: cities[i] ? cities[i].alive : true })); bases = land.b.map(x => ({ x, ammo: 14, alive: true })); ours = []; blasts = [];
       bases.forEach(b => { b.alive = true; b.ammo = 14 + Math.min(6, wave - 1); }); // later waves send more meteors
       toSpawn = 10 + wave * 2; spawnT = 1.5; state = 'play'; stT = 0; tally = null;
     }
@@ -20,7 +29,7 @@ Arcade.register({
       { O: '#101018', r: '#e8503a', w: '#f0e0c0', y: '#ffd23b', d: '#6a3a1a', g: '#2a9a4a', t: '#6a3a1a', b: '#4a7ad8', c: '#c8b898' });
     const rubble = api.sprite(['......O..O........', '..O..OwO.O...OO...', '.OdOOOwwOdO.OrrO..', 'OdddOdOOOdddOOddO.', 'OOOOOOOOOOOOOOOOOO'], { O: '#101018', d: '#5a4a3a', w: '#8a7a6a', r: '#8a3a2a' });
     const meteor = api.sprite(['..OOO..', '.OylO..', 'OylrrO.', 'OlrrdrO', '.OrdrrO', '..OrrO.', '...OO..'], { O: '#2a0a00', y: '#ffffc0', l: '#ffb03a', r: '#a8502a', d: '#5a2410' });
-    const night = [['#060a24', '#0e1640', '#1a2458'], ['#14062a', '#2a1048', '#441a62'], ['#04181c', '#0a2a30', '#124044'], ['#200a14', '#3a1220', '#58202a']].map(sky => api.canvas(W, H, g => {
+    const night = [['#060a24', '#0e1640', '#1a2458'], ['#14062a', '#2a1048', '#441a62'], ['#04181c', '#0a2a30', '#124044'], ['#200a14', '#3a1220', '#58202a'], ['#2a1400', '#6a3a08', '#c8781a'], ['#000000', '#05050f', '#0c0c24'], ['#1a2a4a', '#3a5a8a', '#8ab0d8'], ['#001a10', '#00402a', '#107a4a']].map(sky => api.canvas(W, H, g => {
       sky.forEach((c, i) => { g.fillStyle = c; g.fillRect(0, i * 80, W, 80); });
       for (let i = 0; i < 50; i++) { g.fillStyle = i % 4 ? '#5a6090' : '#ffffff'; g.fillRect((i * 71) % W, (i * 43) % 190, 1, 1); }
       for (let x = 0; x < W; x++) { g.fillStyle = '#0c1a14'; const y = GY - 10 - Math.round(Math.sin(x / 23) * 5 + Math.sin(x / 9) * 2); g.fillRect(x, y, 1, GY - y); }
@@ -41,6 +50,7 @@ Arcade.register({
 
     return {
       get score() { return score; },
+      start(n) { off = n - 1; wave--; cities.forEach(c => { c.alive = true; }); newWave(); },
       get dbg() { return { foes, ours, blasts, cities, bases, state }; },
       update(dt) {
         clock += dt;

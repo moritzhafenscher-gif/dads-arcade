@@ -39,16 +39,22 @@ Arcade.register({
       ['####..####', '####..####', '####..####', '####..####', '####..####'],
       ['##', '#####', '########', '##########', '########', '#####'],
       ['#.#.#.#.#.', '.#.#.#.#.#', '#.#.#.#.#.', '.#.#.#.#.#', '##########', '##########'],
+      ['##########', '.########.', '..######..', '...####...', '....##....', '..######..'],
+      ['##.##.##.#', '##.##.##.#', '##.##.##.#', '##.##.##.#', '##.##.##.#'],
+      ['....##....', '..######..', '##########', '..######..', '....##....', '##########'],
+      ['###....###', '####..####', '.########.', '..######..', '.########.', '####..####'],
+      ['##########', '#........#', '#.######.#', '#.######.#', '#........#', '##########'],
     ];
+    let off = 0;
     function newWave() {
       wave++; aliens = [];
       const top = 46 + Math.min(5, wave - 1) * 8;
-      const rows = FORMS[(wave - 1) % FORMS.length];
+      const rows = FORMS[(wave - 1 + off) % FORMS.length];
       rows.forEach((line, r) => [...line].forEach((ch, c) => {
         if (ch === '#') aliens.push({ x: Math.round(W / 2 - line.length * 8.5 + c * 17 + 3), y: top + r * (rows.length > 5 ? 12 : 14), kind: r < 1 ? 0 : r < 3 ? 1 : 2, alive: true });
       }));
       dir = 1; stepT = 0; frame = 0; beat = 0; shot = null; bombs = []; ship = null; shipT = 18;
-      if (wave === 1 || wave % 3 === 1) makeBunkers();
+      if (!bunkers || wave === 1 || wave % 3 === 1) makeBunkers();
     }
     pl = { x: W / 2, alive: true }; booms = []; state = 'play';
     newWave();
@@ -74,6 +80,7 @@ Arcade.register({
 
     return {
       get score() { return score; },
+      start(n) { off = n - 1; wave--; newWave(); },
       get dbg() { return { aliens, pl, state, goto(k) { wave = k - 1; newWave(); state = 'play'; } }; },
       update(dt) {
         clock += dt;

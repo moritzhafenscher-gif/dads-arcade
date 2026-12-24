@@ -92,7 +92,16 @@ Arcade.register({
       { name: 'WIDE RIVER', rows: 'wwwwwgaagaa', lanes: [[12, 'car', 30, 3, 16, dozer], [11, 'car', -40, 3, 16, sedanP], [9, 'car', 56, 2, 16, racer], [8, 'truck', -30, 2, 32, truck], [6, 'pad', 30, 4, 30], [5, 'log', -24, 3, 56, 'croc'], [4, 'log', 28, 3, 48], [3, 'pad', -36, 4, 30], [2, 'log', 34, 2, 80]] },
       { name: 'RAIL YARD', rows: 'wwgraargaaa', lanes: [[12, 'car', -36, 3, 16, sedanY], [11, 'car', 30, 3, 16, dozer], [10, 'car', -46, 3, 16, sedanP], [9, 'car', 20, 1, 26, snake], [8, 'train'], [7, 'car', 80, 1, 16, racer], [6, 'truck', -34, 2, 32, truck], [5, 'train'], [3, 'pad', -40, 4, 30], [2, 'log', 38, 3, 64]] },
       { name: 'NIGHT HIGHWAY', night: true, rows: 'wwwgaaagaaa', lanes: [[12, 'car', -34, 3, 16, sedanP], [11, 'truck', 30, 2, 32, truck], [10, 'car', -52, 3, 16, sedanY], [8, 'car', 56, 2, 16, racer], [7, 'car', -84, 1, 16, racer], [6, 'truck', 34, 2, 32, truck], [5, 'car', -24, 1, 26, snake], [4, 'log', 30, 3, 48], [3, 'pad', -38, 4, 30], [2, 'log', 30, 3, 64, 'croc']] },
+      { name: 'WINTER', tint: 'rgba(190,225,255,0.30)', rows: 'wwwggaagaaa', lanes: [[12, 'car', -30, 3, 16, sedanP], [11, 'truck', 24, 2, 32, truck], [10, 'car', -38, 3, 16, sedanY], [8, 'car', 44, 3, 16, dozer], [7, 'car', -50, 2, 16, racer], [4, 'log', 30, 3, 56], [3, 'log', -34, 3, 48], [2, 'log', 26, 3, 64]] },
+      { name: 'SWAMP', tint: 'rgba(60,110,0,0.22)', rows: 'wwwwgwwgaaa', lanes: [[12, 'car', -28, 3, 16, sedanY], [11, 'car', 36, 2, 26, snake], [10, 'car', -40, 3, 16, dozer], [8, 'log', 24, 3, 64, 'croc'], [7, 'pad', -30, 5, 30], [5, 'log', 30, 3, 56], [4, 'pad', -28, 4, 30], [3, 'log', 34, 3, 48, 'croc'], [2, 'log', -26, 3, 64]] },
+      { name: 'DESERT', tint: 'rgba(255,170,40,0.24)', rows: 'wwgraagaaaa', lanes: [[12, 'car', -40, 3, 16, sedanY], [11, 'car', 34, 2, 26, snake], [10, 'truck', -30, 2, 32, truck], [9, 'car', 60, 2, 16, racer], [7, 'car', -44, 3, 16, sedanP], [6, 'car', 30, 2, 26, snake], [5, 'train'], [3, 'log', 32, 3, 48], [2, 'log', -28, 3, 64]] },
+      { name: 'CITY RUSH', tint: 'rgba(120,0,160,0.16)', rows: 'wwgaaaaaaaa', lanes: [[12, 'car', -30, 3, 16, sedanP], [11, 'car', 36, 3, 16, sedanY], [10, 'truck', -26, 2, 32, truck], [9, 'car', 48, 2, 16, racer], [8, 'car', -36, 3, 16, dozer], [7, 'car', 30, 3, 16, sedanY], [6, 'car', -60, 1, 16, racer], [5, 'truck', 28, 2, 32, truck], [3, 'pad', -30, 5, 30], [2, 'log', 30, 3, 64]] },
+      { name: 'LILY LAKE', rows: 'wwwwwwwgaaa', lanes: [[12, 'car', -32, 3, 16, dozer], [11, 'car', 40, 3, 16, sedanY], [10, 'car', -46, 2, 16, racer], [8, 'pad', 26, 5, 30], [7, 'log', -28, 3, 56], [6, 'pad', 30, 5, 30], [5, 'log', 24, 3, 64], [4, 'pad', -34, 5, 30], [3, 'log', 30, 3, 48], [2, 'log', -26, 3, 72]] },
+      { name: 'BIG STATION', rows: 'wwgrgrgrgaa', lanes: [[12, 'car', -34, 3, 16, sedanY], [11, 'car', 40, 3, 16, sedanP], [9, 'train'], [7, 'train'], [5, 'train'], [3, 'log', 34, 3, 56], [2, 'log', -30, 3, 64]] },
+      { name: 'JUNGLE RIVER', tint: 'rgba(0,120,60,0.20)', rows: 'wwwwwgwwgaa', lanes: [[12, 'car', 34, 3, 16, dozer], [11, 'car', -30, 2, 26, snake], [9, 'log', 30, 3, 56, 'croc'], [8, 'log', -36, 3, 48], [6, 'log', 28, 3, 64, 'croc'], [5, 'pad', -32, 5, 30], [4, 'log', 38, 3, 48], [3, 'log', -28, 3, 56, 'croc'], [2, 'log', 32, 3, 72]] },
+      { name: 'FIRE NIGHT', night: true, tint: 'rgba(255,40,0,0.18)', rows: 'wwwgraagraa', lanes: [[12, 'car', -40, 3, 16, sedanP], [11, 'car', 48, 2, 16, racer], [9, 'train'], [8, 'truck', 34, 2, 32, truck], [7, 'car', -50, 3, 16, sedanY], [5, 'train'], [4, 'log', 34, 3, 48, 'croc'], [3, 'pad', -38, 5, 30], [2, 'log', 36, 3, 56]] },
     ];
+    let off = 0;
     // static backgrounds, one per route, drawn once
     const bgs = ROUTES.map(route => {
       const bg = document.createElement('canvas'); bg.width = W; bg.height = 240;
@@ -136,6 +145,7 @@ Arcade.register({
         g.fillStyle = '#4a4a56'; g.fillRect(x + ox + 7, 13 * T + y, 1, 8); g.fillRect(x + ox - 8, 13 * T + y + 7, 16, 1);
       }
       if (route.night) { g.fillStyle = 'rgba(10,0,70,0.38)'; g.fillRect(0, 2 * T, W, 12 * T); g.fillStyle = '#fff2c0'; api.disc(g, 208, 7, 5, '#fff2c0'); api.disc(g, 206, 6, 4, '#000'); }
+      if (route.tint) { g.fillStyle = route.tint; g.fillRect(0, T, W, 13 * T); }
       return bg;
     });
     let route;
@@ -146,7 +156,7 @@ Arcade.register({
 
     function buildLanes() {
       const sp = 1 + (level - 1) * 0.12;
-      route = ROUTES[(level - 1) % ROUTES.length];
+      route = ROUTES[(level - 1 + off) % ROUTES.length];
       lanes.length = 0;
       for (const [r, kind, speed, count, len, spr] of route.lanes) {
         if (kind === 'train') { lanes[r] = { kind, speed: 250 * sp, items: [{ x: -999, len: 176 }], wait: r === 8 ? 4 : 6.5 }; continue; }
@@ -184,6 +194,7 @@ Arcade.register({
 
     return {
       get score() { return score; },
+      start(n) { off = n - 1; newLevel(); },
       get dbg() { return { lanes, row, px, nests, dead, route, put(r, x) { row = r; px = x; hop = null; dead = false; }, goto(n) { level = n; newLevel(); } }; },
       update(dt) {
         clock += dt;
@@ -258,7 +269,7 @@ Arcade.register({
       },
       draw(ctx) {
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(bgs[(level - 1) % ROUTES.length], 0, 0);
+        ctx.drawImage(bgs[(level - 1 + off) % ROUTES.length], 0, 0);
         // twinkling water ripples
         const wo = Math.floor(clock * 10);
         for (let r = 2; r <= 12; r++) if (route.rows[r - 2] === 'w') for (let x = (r * 29 + wo) % 32 - 32; x < W; x += 32) {

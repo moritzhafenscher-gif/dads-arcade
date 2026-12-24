@@ -2,7 +2,7 @@
 Arcade.register({
   id: 'tower', title: 'Dragon Tower', w: 208, h: 160,
   controls: { pad: 'four', labels: { up: 'JUMP', down: 'CROUCH' }, a: 'PUNCH', b: 'KICK', hint: 'Grabbed? Tap ◀▶ fast to break free' },
-  help: 'Five terraces, five guardians, each with its own fighting style. Walk to the end and beat the guardian to climb higher. Hold CROUCH to duck high stars and hit low. JUMP over low stars — tap ▶ or ◀ first to jump forward. If grabbed, tap ◀ ▶ quickly to shake free. Beat each terrace before the 120-second timer runs out.',
+  help: 'Ten terraces, ten guardians, each with its own fighting style. Walk to the end and beat the guardian to climb higher. Hold CROUCH to duck high stars and hit low. JUMP over low stars — tap ▶ or ◀ first to jump forward. If grabbed, tap ◀ ▶ quickly to shake free. Beat each terrace before the 120-second timer runs out.',
   previewFrames: 150,
   create(api) {
     const W = 208, GY = 146, L = 1500, TOP = 34;
@@ -76,14 +76,35 @@ Arcade.register({
           lantern(ctx, sx + 52, TOP + 18);
         } },
     ];
+    // five more terraces further up the mountain
+    const torch = (ctx, x, y, clock, a, b) => { ctx.fillStyle = '#4a2a1a'; ctx.fillRect(x - 1, y + 4, 3, 16); const f = Math.floor(clock * 9 + x) % 3; api.disc(ctx, x, y, 5, a); api.disc(ctx, x, y - 1 - f, 3, b); };
+    const nightStars = (g, seed, n = 50) => { const r = seeded(seed); for (let i = 0; i < n; i++) { g.fillStyle = r() < 0.3 ? '#ffffff' : '#8a8ac8'; g.fillRect(Math.floor(r() * W), TOP + Math.floor(r() * 66), 1, 1); } };
+    THEMES.push(
+      { name: 'CHERRY GARDEN', rail: '#a8343a', ground: ['#4a7a4a', '#8ac070', '#2a4a2a'], drift: ['#ffc0e0', 1],
+        paint(g) { bands(g, ['#5a90d8', '#80b0e8', '#a8ccf0', '#d0e4f8', '#f0e0f0']); peaks(g, 104, 24, '#8aa0c8', '#ffffff'); },
+        decor(ctx, sx) { ctx.fillStyle = '#4a2418'; ctx.fillRect(sx + 22, GY - 52, 6, 52); ctx.fillRect(sx + 14, GY - 40, 10, 3); ctx.fillRect(sx + 26, GY - 48, 12, 3); for (const [x, y, r] of [[24, -60, 16], [10, -46, 11], [40, -54, 11], [30, -70, 9]]) { api.disc(ctx, sx + x, GY + y, r, '#e870a8'); api.disc(ctx, sx + x - 2, GY + y - 2, r - 4, '#ff9ac8'); api.disc(ctx, sx + x - 4, GY + y - 4, 2, '#ffd8ec'); } } },
+      { name: 'VOLCANO', rail: '#2a1414', ground: ['#3a2420', '#ff6a1f', '#180a08'], drift: ['#ffb03a', -1],
+        paint(g) { bands(g, ['#140404', '#2a0806', '#48100a', '#701c0c', '#a83010']); peaks(g, 100, 36, '#2a0e0c', '#ff6a1f'); for (let x = 0; x < W; x++) { g.fillStyle = (x % 13) < 6 ? '#ff8a1f' : '#ffb03a'; g.fillRect(x, GY - 6 + Math.round(Math.sin(x / 7) * 2), 1, 8); } },
+        decor(ctx, sx, clock) { for (const [x, h] of [[6, 30], [58, 20]]) { api.box(ctx, sx + x, GY - h, 10, h, '#201010', '#4a2a20', '#0a0404', null); ctx.fillStyle = '#ff6a1f'; ctx.fillRect(sx + x + 3, GY - h + 4, 2, h - 6); } torch(ctx, sx + 34, TOP + 30, clock, '#ff3b1f', '#ffd23b'); } },
+      { name: 'MOON BRIDGE', rail: '#c8c8e8', ground: ['#4a4a78', '#b0b0e0', '#24244a'],
+        paint(g) { bands(g, ['#04061a', '#080c2a', '#0e143a', '#161e4c', '#202a60']); nightStars(g, 77, 70); api.disc(g, 104, TOP + 40, 28, '#fff2c0'); api.disc(g, 94, TOP + 32, 6, '#e8d89a'); api.disc(g, 116, TOP + 50, 4, '#e8d89a'); for (let x = 0; x < W; x += 2) { g.fillStyle = '#3a4a8a'; g.fillRect(x, GY - 10 + Math.round(Math.sin(x / 9) * 2), 2, 1); } },
+        decor(ctx, sx) { for (let i = 0; i <= 44; i += 4) { ctx.fillStyle = '#8a8ab8'; ctx.fillRect(sx + i, GY - 30 - Math.round(Math.sin(i / 44 * Math.PI) * 18), 4, 3); } ctx.fillRect(sx, GY - 30, 3, 30); ctx.fillRect(sx + 44, GY - 30, 3, 30); lantern(ctx, sx + 66, TOP + 30); } },
+      { name: 'THUNDER PEAK', rail: '#5a5a70', ground: ['#3a3a4a', '#8a8aa0', '#20202a'], drift: ['#9ab8ff', 5], storm: true,
+        paint(g) { bands(g, ['#0c0e16', '#161a26', '#222838', '#30384c', '#404a60']); peaks(g, 98, 40, '#1a1e2c'); peaks(g, 122, 18, '#10121c'); for (const [x, y] of [[24, 8], [90, 4], [150, 12]]) for (let i = 0; i < 5; i++) api.disc(g, x + i * 11, TOP + y + (i % 2) * 5, 9, '#2a3040'); },
+        decor(ctx, sx) { api.box(ctx, sx + 20, GY - 44, 4, 44, '#5a3a20', '#8a6a40', null, null); api.box(ctx, sx + 8, GY - 44, 28, 5, '#8a1a1a', '#c84a3a', null, null); api.box(ctx, sx + 12, GY - 34, 20, 3, '#8a1a1a', null, null, null); } },
+      { name: 'SKY THRONE', rail: '#ffe070', ground: ['#e8e8ff', '#ffffff', '#a8a8d8'], drift: ['#ffd23b', -1],
+        paint(g) { bands(g, ['#1a0a48', '#3a1a78', '#6a38a8', '#b060b8', '#ffa878']); nightStars(g, 5); for (let i = 0; i < 26; i++) api.disc(g, (i * 41) % W, GY - 8 - (i * 7) % 18, 8 + i % 6, i % 2 ? '#f0e0ff' : '#ffffff'); },
+        decor(ctx, sx) { api.box(ctx, sx + 6, TOP + 14, 8, GY - TOP - 14, '#e8e8f8', '#ffffff', '#9a9ac8', '#3a2a6a'); api.box(ctx, sx + 3, TOP + 9, 14, 6, '#ffd23b', '#fff0a0', '#a87808', '#3a2a6a'); api.disc(ctx, sx + 48, TOP + 30, 7, '#ffd23b'); api.disc(ctx, sx + 48, TOP + 30, 4, '#ffffff'); } },
+    );
     const skies = THEMES.map(th => api.canvas(W, GY, th.paint));
     // how each guardian fights
-    const STYLES = ['staff', 'leap', 'throw', 'stomp', 'dragon'];
-    const BOSS_NAME = ['STAFF MASTER', 'TIGER LEAPER', 'STAR THROWER', 'STONE FIST', 'DRAGON LORD'];
+    const STYLES = ['staff', 'leap', 'throw', 'stomp', 'dragon', 'leap', 'stomp', 'throw', 'dragon', 'dragon'];
+    const BOSS_NAME = ['STAFF MASTER', 'TIGER LEAPER', 'STAR THROWER', 'STONE FIST', 'DRAGON LORD', 'BLOSSOM DANCER', 'LAVA GIANT', 'MOON ARCHER', 'STORM MONK', 'SKY EMPEROR'];
     const nextMove = b => (b.style === 'dragon' ? api.pick(['staff', 'leap', 'throw', 'stomp']) : b.style);
     const star = [api.sprite(['..s..', '..s..', 'sswss', '..s..', '..s..'], { s: '#c8d0e8', w: '#5a6078' }), api.sprite(['s...s', '.s.s.', '..w..', '.s.s.', 's...s'], { s: '#c8d0e8', w: '#5a6078' })];
 
-    let score = 0, lives = 3, floor = 1, loop = 0, best = api.best, clock = 0;
+    let score = 0, lives = 3, floor = 1, loop = 0, best = api.best, clock = 0, first = 0; // first: the terrace picked at the start
+    const place = () => (floor - 1 + first) % THEMES.length;
     let P, foes, knives, boss, camX, dir, spawnT, timeLeft, state, stT, popups, waves = [];
 
     function startFloor() {
@@ -91,8 +112,8 @@ Arcade.register({
       const sx = dir < 0 ? L - 60 : 60;
       P = { x: sx, jy: 0, vj: 0, vx: 0, face: dir, crouch: false, att: null, inv: 1, energy: 100, streak: 0, power: 0, grab: 0, lastShake: 0, walkT: 0, walkDir: 0, walkedAt: -1 };
       foes = []; knives = []; popups = []; waves = [];
-      const bc = BOSS_COL[(floor - 1) % 5];
-      boss = { x: dir < 0 ? 46 : L - 46, hp: 4 + floor * 2 + loop * 4, max: 4 + floor * 2 + loop * 4, st: 'idle', t: 0, h: 'high', face: -dir, active: false, col: bc, dead: 0, style: STYLES[(floor - 1) % 5], name: BOSS_NAME[(floor - 1) % 5], jy: 0, cd: 0.6, throws: 0, shown: 0, combo: 0, comboT: 0 };
+      const bc = BOSS_COL[place() % 5], rank = Math.min(floor, 6);
+      boss = { x: dir < 0 ? 46 : L - 46, hp: 4 + rank * 2 + loop * 4, max: 4 + rank * 2 + loop * 4, st: 'idle', t: 0, h: 'high', face: -dir, active: false, col: bc, dead: 0, style: STYLES[place()], name: BOSS_NAME[place()], jy: 0, cd: 0.6, throws: 0, shown: 0, combo: 0, comboT: 0 };
       boss.move = nextMove(boss);
       spawnT = 1.5; timeLeft = 120; state = 'intro'; stT = 2;
       camX = api.clamp(P.x - W / 2, 0, L - W);
@@ -108,7 +129,7 @@ Arcade.register({
       const front = Math.random() < 0.6, side = front ? dir : -dir;
       const x = side > 0 ? camX + W + 12 : camX - 12;
       if (x < 10 || x > L - 10) return;
-      const r = Math.random(), hard = floor + loop * 2;
+      const r = Math.random(), hard = Math.min(floor, 6) + loop * 2;
       let type = 'grab';
       if (r < 0.18 + hard * 0.03) type = 'knife'; else if (hard >= 2 && r < 0.36 + hard * 0.03) type = 'imp';
       foes.push({ type, x, jy: 0, vj: 0, face: -side, hp: type === 'knife' ? 2 : 1, st: 'walk', t: 0, speed: (type === 'grab' ? 44 : type === 'imp' ? 50 : 40) + hard * 3, dying: 0, cd: 1 });
@@ -204,7 +225,7 @@ Arcade.register({
       if (!b.active) { if (ad < 170) { b.active = true; b.st = 'walk'; b.shown = 2; api.sfx.gong(); api.sfx.roar(); api.sfx.seq([196, 0, 185, 0, 175], 0.12, 'sawtooth', 0.1); } return; }
       b.shown -= dt;
       if (b.st !== 'leap') b.face = Math.sign(dx) || b.face;
-      const sp = 34 + floor * 3 + loop * 6, quick = Math.max(0.3, 0.55 - floor * 0.03 - loop * 0.08);
+      const sp = 34 + Math.min(floor, 6) * 3 + loop * 6, quick = Math.max(0.3, 0.55 - Math.min(floor, 6) * 0.03 - loop * 0.08);
       const set = (st, t) => { b.st = st; b.t = t; };
       const walk = d => { b.x += b.face * sp * d * dt; b.walkT = (b.walkT || 0) + dt; };
       b.t -= dt; b.cd -= dt; if ((b.comboT -= dt) <= 0) b.combo = 0;
@@ -268,25 +289,26 @@ Arcade.register({
 
     return {
       get score() { return score; },
+      start(n) { first = n - 1; startFloor(); },
       get dbg() { return { P, foes, knives, boss, state, waves, charge, goto(n) { floor = n; startFloor(); state = 'play'; stT = 0; } }; },
       update(dt) {
         clock += dt;
         for (const p of popups) p.t += dt; popups = popups.filter(p => p.t < 1);
         if (state === 'intro') { stT -= dt; if (stT <= 0) state = 'play'; }
         else if (state === 'dead') { stT -= dt; if (stT <= 0) { lives--; if (lives <= 0) { api.over(score); return; } startFloor(); } return; }
-        else if (state === 'clear') { stT -= dt; if (stT <= 0) { floor++; if (floor > 5) { floor = 1; loop++; score += 10000; } startFloor(); } return; }
+        else if (state === 'clear') { stT -= dt; if (stT <= 0) { floor++; if (floor > THEMES.length) { floor = 1; loop++; score += 10000; } startFloor(); } return; }
         if (state === 'play') {
           const sec = Math.ceil(timeLeft); timeLeft -= dt; if (Math.ceil(timeLeft) !== sec && timeLeft > 0 && timeLeft < 10) api.sfx.tick();
           if (timeLeft <= 0 || P.energy <= 0) { P.energy = Math.max(0, P.energy); state = 'dead'; stT = 2.2; api.sfx.die(); api.vibrate(250); return; }
           spawnT -= dt;
-          if (spawnT <= 0 && !boss.active && foes.length < 5 + loop) { spawn(); spawnT = Math.max(0.5, api.rnd(0.9, 2.1) - floor * 0.1 - loop * 0.2); }
+          if (spawnT <= 0 && !boss.active && foes.length < 5 + loop) { spawn(); spawnT = Math.max(0.5, api.rnd(0.9, 2.1) - Math.min(floor, 6) * 0.1 - loop * 0.2); }
         }
         updatePlayer(dt); updateFoes(dt); updateBoss(dt); updateWaves(dt);
         camX += (api.clamp(P.x - W / 2 + dir * 30, 0, L - W) - camX) * Math.min(1, dt * 5);
       },
       draw(ctx) {
-        const th = THEMES[(floor - 1) % 5];
-        ctx.drawImage(skies[(floor - 1) % 5], 0, 0);
+        const th = THEMES[place()];
+        ctx.drawImage(skies[place()], 0, 0);
         const off = -Math.round(camX);
         for (let x = Math.floor(camX / 88) * 88; x < camX + W + 88; x += 88) th.decor(ctx, x + off, clock);
         ctx.fillStyle = th.rail; ctx.fillRect(0, GY - 14, W, 2);
@@ -294,6 +316,8 @@ Arcade.register({
         ctx.fillStyle = th.ground[0]; ctx.fillRect(0, GY, W, 160 - GY); ctx.fillStyle = th.ground[1]; ctx.fillRect(0, GY, W, 1);
         ctx.fillStyle = th.ground[2]; ctx.fillRect(0, GY + 7, W, 1); for (let x = -(Math.round(camX) % 24); x < W + 24; x += 24) { ctx.fillRect(x, GY + 1, 1, 6); ctx.fillRect(x + 12, GY + 8, 1, 6); }
         if (th.snow) { ctx.fillStyle = '#ffffff'; for (let i = 0; i < 40; i++) ctx.fillRect(Math.floor((i * 53 + clock * 12 + Math.sin(clock + i) * 6) % W), TOP + Math.floor((i * 37 + clock * (18 + i % 3 * 8)) % (GY - TOP)), 1, 1); }
+        if (th.drift) { const [col, v] = th.drift; ctx.fillStyle = col; for (let i = 0; i < 34; i++) ctx.fillRect(Math.floor((((i * 53 + clock * 14 + Math.sin(clock + i) * 6) % W) + W) % W), TOP + Math.floor(((((i * 37 + clock * v * (16 + i % 3 * 8)) % (GY - TOP)) + (GY - TOP)) % (GY - TOP))), 1, v > 2 ? 4 : 2); }
+        if (th.storm && clock % 4.3 < 0.12) { ctx.fillStyle = 'rgba(200,220,255,0.45)'; ctx.fillRect(0, TOP, W, GY - TOP); }
         // steps up to the next terrace
         const stx = (dir < 0 ? 0 : L - 42) + off;
         for (let i = 0; i < 7; i++) api.box(ctx, dir < 0 ? stx + 36 - i * 6 : stx + i * 6, GY - 6 - i * 6, 7, 6 + i * 6, '#7a7a8c', '#a8a8bc', '#4a4a5e', null);
@@ -323,12 +347,12 @@ Arcade.register({
         api.text(ctx, 'SCORE ' + api.pad(score), 4, 2, '#fff'); api.text(ctx, 'BEST ' + api.pad(Math.max(score, best)), W - 4, 2, '#ffd23b', 8, 'right');
         api.text(ctx, 'YOU', 4, 12, '#35e0d0'); bar(ctx, 30, 12, P.energy / 100, '#35e0d0');
         api.text(ctx, 'FOE', 4, 22, '#ff6b6b'); bar(ctx, 30, 22, boss.dead ? 0 : boss.hp / boss.max, '#ff6b6b');
-        api.text(ctx, 'TERRACE ' + floor + '/5', W - 4, 12, '#ff9a3c', 8, 'right');
+        api.text(ctx, 'TERRACE ' + (place() + 1) + '/10', W - 4, 12, '#ff9a3c', 8, 'right');
         api.text(ctx, 'TIME ' + Math.max(0, Math.ceil(timeLeft)), W - 4, 22, timeLeft < 20 ? '#ff3b3b' : '#9cc8ff', 8, 'right');
         for (let i = 0; i < lives - 1; i++) api.disc(ctx, 103 + i * 8, 15, 2, '#ffd23b');
-        if (state === 'intro') { panel(ctx); api.text(ctx, 'TERRACE ' + floor + (loop ? '  ★' + loop : ''), W / 2, 78, '#ffd23b', 14, 'center'); api.text(ctx, THEMES[(floor - 1) % 5].name, W / 2, 95, '#35e0d0', 9, 'center'); api.text(ctx, dir < 0 ? '◀ GO LEFT' : 'GO RIGHT ▶', W / 2, 107, '#fff', 8, 'center'); }
+        if (state === 'intro') { panel(ctx); api.text(ctx, 'TERRACE ' + (place() + 1) + (loop ? '  ★' + loop : ''), W / 2, 78, '#ffd23b', 14, 'center'); api.text(ctx, THEMES[place()].name, W / 2, 95, '#35e0d0', 9, 'center'); api.text(ctx, dir < 0 ? '◀ GO LEFT' : 'GO RIGHT ▶', W / 2, 107, '#fff', 8, 'center'); }
         if (state === 'play' && boss.active && boss.shown > 0) api.text(ctx, boss.name, W / 2, 44, '#ff6b6b', 10, 'center');
-        if (state === 'clear') { panel(ctx); api.text(ctx, 'TERRACE ' + floor + ' CLEAR!', W / 2, 82, '#ffd23b', 8, 'center'); api.text(ctx, 'BONUS ' + (P.bonus || 0), W / 2, 100, '#fff', 9, 'center'); }
+        if (state === 'clear') { panel(ctx); api.text(ctx, 'TERRACE ' + (place() + 1) + ' CLEAR!', W / 2, 82, '#ffd23b', 8, 'center'); api.text(ctx, 'BONUS ' + (P.bonus || 0), W / 2, 100, '#fff', 9, 'center'); }
         if (state === 'dead') { panel(ctx); api.text(ctx, timeLeft <= 0 ? 'TIME UP' : 'K.O.', W / 2, 88, '#ff3b3b', 14, 'center'); }
       },
     };

@@ -26,7 +26,26 @@ Arcade.register({
     let score = 0, lives = 3, wave = 0, best = api.best, clock = 0, nextLife = 12000;
     const mush = Array.from({ length: R }, () => new Array(C).fill(0));
     let segs, tickT, pl, shot, spider, spiderT, flea, booms, state, stT, remaining;
-    for (let i = 0; i < 42; i++) { const x = api.irnd(0, C - 1), y = api.irnd(3, R - 6); mush[y][x] = 4; }
+    // eight gardens: where the mushrooms grow (x 0..C-1, y 3..R-6) and the colour of the soil
+    const GARDENS = [
+      { tint: null, at: null },
+      { tint: 'rgba(0,90,30,0.30)', at: (x, y) => y % 4 === 1 && x % 9 !== 4 && x % 2 === 0 },
+      { tint: 'rgba(90,0,110,0.30)', at: (x, y) => Math.abs(x - 14) + Math.abs(y - 13) === 8 || Math.abs(x - 14) + Math.abs(y - 13) === 3 },
+      { tint: 'rgba(0,40,120,0.35)', at: (x, y) => x % 5 === 2 && y % 2 === 1 },
+      { tint: 'rgba(130,60,0,0.30)', at: (x, y) => (x === 14 && y % 2) || (y === 12 && x % 2 === 0) },
+      { tint: 'rgba(0,100,100,0.28)', at: (x, y) => (x + y) % 9 === 0 && x % 2 === 0 || (x - y + 40) % 9 === 0 && x % 2 === 1 },
+      { tint: 'rgba(120,0,20,0.30)', at: (x, y) => { const d = Math.round(Math.hypot(x - 14, (y - 13) * 1.4)); return d === 5 || d === 11; } },
+      { tint: 'rgba(60,60,60,0.35)', at: (x, y) => (x * 7 + y * 13) % 11 === 0 },
+    ];
+    let off = 0, garden = 0;
+    function plant(n) {
+      garden = n % GARDENS.length;
+      const g = GARDENS[garden];
+      for (const row of mush) row.fill(0);
+      if (!g.at) { for (let i = 0; i < 42; i++) { const x = api.irnd(0, C - 1), y = api.irnd(3, R - 6); mush[y][x] = 4; } return; }
+      for (let y = 3; y <= R - 6; y++) for (let x = 0; x < C; x++) if (g.at(x, y)) mush[y][x] = 4;
+    }
+    plant(0);
 
     function makeChain(n, startX, dir) {
       const out = [];
@@ -43,7 +62,7 @@ Arcade.register({
     }
     function resetPlayer() { pl = { x: 112, y: 29 * T, alive: true }; shot = null; spider = null; spiderT = 4; flea = null; }
     let waveT = 0;
-    function nextWave() { wave++; waveT = 2; startWave(); }
+    function nextWave() { wave++; waveT = 2; if (wave > 1 && wave % 2 === 1) plant(off + (wave - 1) / 2); startWave(); }
     const soil = api.canvas(224, 256, g => {
       let sd = 5; const r = () => (sd = sd * 16807 % 2147483647) / 2147483647;
       g.fillStyle = '#1a120a'; g.fillRect(0, 0, 224, 256);
@@ -89,6 +108,7 @@ Arcade.register({
 
     return {
       get score() { return score; },
+      start(n) { off = n - 1; plant(off); },
       get dbg() { return { segs, pl, mush }; },
       update(dt) {
         clock += dt; waveT -= dt;
@@ -159,7 +179,7 @@ Arcade.register({
         }
       },
       draw(ctx) {
-        ctx.drawImage(soil, 0, 0);
+        ctx.drawImage(soil, 0, 0); if (GARDENS[garden].tint) { ctx.fillStyle = GARDENS[garden].tint; ctx.fillRect(0, 0, 224, 256); }
         const bed = flowers[(wave - 1) % flowers.length];
         for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) { const h = mush[y][x]; if (h) api.spr(ctx, bed[h - 1], x * T, y * T); }
         for (let i = segs.length - 1; i >= 0; i--) {

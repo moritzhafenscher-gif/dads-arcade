@@ -21,6 +21,21 @@ Arcade.register({
       ['.....2222.....', '...##....##...', '..#..#..#..#..', '.#...........#', '.#..#....#..#.', '..#..####..#..', '...##....##...'],
       ['22222222222222', '#............#', '#.##########.#', '#.#........#.#', '#.#.222222.#.#', '#.#........#.#', '#.##########.#'],
     ];
+    // twenty more, each drawn by a little rule on the left half and mirrored (c 0..6, r 0..7)
+    const RULES = [
+      (c, r) => r < c + 1, (c, r) => r >= 6 - c, (c, r) => (c + r) % 3 !== 0, (c, r) => c % 2 === 0, (c, r) => r % 2 === 0 && (c > 0 || r === 0),
+      (c, r) => Math.abs(c - 3) + Math.abs(r - 3) <= 3, (c, r) => c === 0 || c === 6 || r === 0 || r === 7, (c, r) => (c === r || c + r === 7 || r === 0),
+      (c, r) => Math.hypot(c - 6.5, r - 3.5) < 4.6 && Math.hypot(c - 6.5, r - 3.5) > 2.1, (c, r) => ((c >> 1) + (r >> 1)) % 2 === 0,
+      (c, r) => r === 1 || r === 6 || c === 3 || c === 6, (c, r) => c >= r - 1 && c <= r + 2, (c, r) => (c * c + r * 3) % 5 < 3,
+      (c, r) => r < 2 || (c > 3 && r < 7), (c, r) => Math.abs((c % 4) - 1.5) + Math.abs((r % 4) - 1.5) <= 2,
+      (c, r) => r === 3 || r === 4 || c === 2, (c, r) => (r + Math.round(Math.sin(c) * 2) + 8) % 3 !== 0, (c, r) => c + r > 3 && c + r < 11,
+      (c, r) => (c ^ r) % 3 !== 1, (c, r) => Math.max(Math.abs(c - 6), Math.abs(r - 3)) % 2 === 0,
+    ];
+    RULES.forEach((rule, k) => WALLS.push(Array.from({ length: 8 }, (_, r) => {
+      const half = Array.from({ length: 7 }, (_, c) => rule(c, r) ? ((c + r * 2 + k) % 11 === 0 ? '2' : '#') : '.').join('');
+      return half + [...half].reverse().join('');
+    })));
+    let off = 0;
     let score = 0, balls = 3, level = 0, best = api.best, clock = 0;
     let bricks, pad, ball, balls_, hits, wait, flash, drops = [], lasers = [], wideT = 0, fireT = 0, laserT = 0, laserCool = 0;
     // capsules that fall out of broken bricks
@@ -28,13 +43,13 @@ Arcade.register({
 
     function newLevel() {
       level++; bricks = [];
-      WALLS[(level - 1) % WALLS.length].forEach((row, r) => [...row].forEach((ch, c) => { if (ch !== '.') bricks.push({ x: WALL + c * BW, y: TOP + 14 + r * BH, r: Math.min(4, Math.floor(r * 5 / 7)), alive: true, hp: ch === '2' ? 2 : 1, silver: ch === '2' }); }));
+      WALLS[(level - 1 + off) % WALLS.length].forEach((row, r) => [...row].forEach((ch, c) => { if (ch !== '.') bricks.push({ x: WALL + c * BW, y: TOP + 14 + r * BH, r: Math.min(4, Math.floor(r * 5 / 7)), alive: true, hp: ch === '2' ? 2 : 1, silver: ch === '2' }); }));
       if (level > 1) balls++;
       serve();
     }
     function serve() {
       pad = pad || { x: W / 2, w: 30 }; pad.w = 30; hits = 0; drops = []; lasers = []; wideT = fireT = laserT = 0;
-      ball = { x: pad.x, y: PY - 4, vx: 0, vy: 0, sp: 122 + level * 9, stuck: true }; balls_ = [ball]; wait = 1.4;
+      ball = { x: pad.x, y: PY - 4, vx: 0, vy: 0, sp: Math.min(190, 122 + level * 9), stuck: true }; balls_ = [ball]; wait = 1.4;
     }
     newLevel();
     function bump(extra) { for (const q of balls_) { const s = Math.min(260, q.sp + extra), k = s / q.sp; q.sp = s; q.vx *= k; q.vy *= k; } }
@@ -58,6 +73,7 @@ Arcade.register({
 
     return {
       get score() { return score; },
+      start(n) { off = n - 1; level--; balls--; newLevel(); if (level === 1) balls = 3; },
       get dbg() { return { ball, pad, bricks, balls: balls_, drops, walls: WALLS, grab, goto(n) { level = n - 1; newLevel(); } }; },
       update(dt) {
         clock += dt; if (flash > 0) flash -= dt;

@@ -42,12 +42,17 @@ Arcade.register({
     const CAPS = { T: ['#ff6ba8', 'DREIFACH!'], R: ['#ffd23b', 'TURBO!'], S: ['#3bc8ff', 'SCHUTZSCHILD!'] };
     function take(k) { api.sfx.power(); api.fx.shout(CAPS[k][1], CAPS[k][0]); if (k === 'T') tripleT = 10; else if (k === 'R') rapidT = 10; else shield = true; }
 
+    let off = 0;
     function slotPos(e) {
       const breathe = 1 + 0.07 * Math.sin(clock * 1.6);
       const c = e.col - 4.5, x = W / 2 + c * 17 * breathe + Math.sin(sway) * 14, y = 40 + e.row * 16 * (0.95 + 0.05 * breathe);
       if (form === 1) return { x, y: 40 + e.row * 12 + (4.5 - Math.abs(c)) * 7 }; // arrowhead
       if (form === 2) return { x: W / 2 + (c * 15 + Math.sign(c) * 13) + Math.sin(sway * 1.6) * 13, y: y + (e.col % 2) * 8 }; // two zig-zag wings
       if (form === 3) return { x, y: y + 6 + Math.sin(e.col * 0.8 + clock * 2.4) * 8 }; // rolling wave
+      if (form === 4) return { x: W / 2 + c * (7 + e.row * 2.6) * breathe + Math.sin(sway) * 14, y }; // funnel
+      if (form === 5) { const a = (e.col / 10) * Math.PI * 2 + clock * 0.5 * (e.row % 2 ? 1 : -1), rr = 26 + e.row * 14; return { x: W / 2 + Math.cos(a) * rr, y: 96 + Math.sin(a) * rr * 0.55 }; } // turning rings
+      if (form === 6) return { x: x + Math.sin(clock * 1.8 + e.row) * 14, y: y + 4 }; // swaying rows
+      if (form === 7) return { x, y: y + (Math.abs(c) < 2.5 ? 20 : 0) + Math.sin(clock * 3 + Math.abs(c)) * 3 }; // crown
       return { x, y: y + Math.abs(c) * 3.5 }; // arc
     }
     function newStage() {
@@ -63,7 +68,7 @@ Arcade.register({
         }
         stageT = 0; return;
       }
-      form = (stage - 1 - Math.floor((stage + 1) / 4)) % 4;
+      form = (stage - 1 - Math.floor((stage + 1) / 4) + off) % 8;
       const slots = [];
       for (const c of [1, 3, 6, 8]) slots.push({ kind: 'boss', row: 0, col: c });
       for (let r = 1; r <= 2; r++) for (let c = 1; c <= 8; c++) slots.push({ kind: 'wasp', row: r, col: c });
@@ -100,6 +105,7 @@ Arcade.register({
 
     return {
       get score() { return score; },
+      start(n) { off = n - 1; stage--; newStage(); },
       get dbg() { return { ship, foes, form, challenge, shots, caps, take, goto(n) { stage = n - 1; newStage(); } }; },
       update(dt) {
         clock += dt; stageT += dt; sway += dt * 0.9; if (msgT > 0) msgT -= dt;
