@@ -2,13 +2,19 @@
 Arcade.register({
   id: 'rocks', title: 'Rock Blaster', w: 224, h: 256,
   controls: { pad: 'three', a: 'FIRE', b: 'WARP', hint: '◀▶ turn   ▲ thrust   WARP = escape' },
-  help: 'Turn with ◀ ▶ and push ▲ to fly. Big rocks split into smaller, faster rocks. Watch for flying saucers! WARP jumps you to a random spot (risky).',
+  help: 'Turn with ◀ ▶ and push ▲ to fly. Big rocks split into smaller, faster rocks. The edges are walls: you bounce off them. Watch for flying saucers! WARP jumps you to a random spot (risky).',
   previewFrames: 30,
   create(api) {
     const W = 224, H = 256, TAU = Math.PI * 2;
     let score = 0, lives = 3, wave = 0, best = api.best, clock = 0, nextLife = 10000;
     let ship, shots, rocks, ufo, ufoT, ushots, bits, waveT, beatT = 0, beatHi = false;
-    const wrap = (o) => { o.x = (o.x + W) % W; o.y = (o.y + H) % H; };
+    const TOP = 16; // the score bar is the upper wall
+    // keep a thing inside the field: it bounces off the walls (keep = how much speed survives)
+    const wall = (o, m, keep = 1) => {
+      if (o.x < m) { o.x = m; o.vx = Math.abs(o.vx) * keep; } if (o.x > W - m) { o.x = W - m; o.vx = -Math.abs(o.vx) * keep; }
+      if (o.y < TOP + m) { o.y = TOP + m; o.vy = Math.abs(o.vy) * keep; } if (o.y > H - m) { o.y = H - m; o.vy = -Math.abs(o.vy) * keep; }
+    };
+    const inside = (o) => o.x > 0 && o.x < W && o.y > TOP && o.y < H;
     const SIZES = { 3: { r: 15, pts: 20, v: 22 }, 2: { r: 8, pts: 50, v: 38 }, 1: { r: 4, pts: 100, v: 58 } };
 
     function makeRock(size, x, y) {
@@ -21,7 +27,7 @@ Arcade.register({
       wave++; rocks = [];
       const n = Math.min(11, 3 + wave);
       for (let i = 0; i < n; i++) {
-        let x, y; do { x = Math.random() * W; y = Math.random() * H; } while (Math.hypot(x - W / 2, y - H / 2) < 70 || Math.hypot(x - ship.x, y - ship.y) < 70);
+        let x, y; do { x = api.rnd(15, W - 15); y = api.rnd(TOP + 15, H - 15); } while (Math.hypot(x - W / 2, y - H / 2) < 70 || Math.hypot(x - ship.x, y - ship.y) < 70);
         rocks.push(makeRock(3, x, y));
       }
       waveT = 0; ship.inv = Math.max(ship.inv, 1.5);
@@ -40,7 +46,7 @@ Arcade.register({
       if (!ship.alive || ship.inv > 0) return;
       ship.alive = false; ship.respawn = 2.5; lives--; burst(ship.x, ship.y, 24, '#fff'); api.sfx.boom(); api.sfx.die(); api.vibrate(220);
     }
-    const near = (a, b, r) => { let dx = Math.abs(a.x - b.x), dy = Math.abs(a.y - b.y); dx = Math.min(dx, W - dx); dy = Math.min(dy, H - dy); return dx * dx + dy * dy < r * r; };
+    const near = (a, b, r) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 < r * r;
 
     // ---------------- pixel art (all original) ----------------
     const shipImg = api.sprite(['..oooo......', '..ottto.....', '....ottoo...', '.ooottttcco.', '.ottttttccco', '.ooottttcco.', '....ottoo...', '..ottto.....', '..oooo......'].map(r => '..' + r), { o: '#0e5a66', t: '#35e0d0', c: '#ffffff' });
@@ -79,12 +85,12 @@ Arcade.register({
           if (ship.thr) { ship.vx += Math.cos(ship.a) * 150 * dt; ship.vy += Math.sin(ship.a) * 150 * dt; if (Math.random() < 0.3) api.sfx.thrust(); }
           const sp = Math.hypot(ship.vx, ship.vy); if (sp > 160) { ship.vx *= 160 / sp; ship.vy *= 160 / sp; }
           ship.vx *= Math.pow(0.55, dt); ship.vy *= Math.pow(0.55, dt);
-          ship.x += ship.vx * dt; ship.y += ship.vy * dt; wrap(ship);
+          ship.x += ship.vx * dt; ship.y += ship.vy * dt; wall(ship, 7, 0.5);
           ship.cool -= dt;
           if (I.pressed.a || (I.held.a && ship.cool <= -0.15)) {
             if (shots.length < 5 && ship.cool <= 0) { shots.push({ x: ship.x + Math.cos(ship.a) * 7, y: ship.y + Math.sin(ship.a) * 7, vx: ship.vx + Math.cos(ship.a) * 230, vy: ship.vy + Math.sin(ship.a) * 230, t: 0.85 }); ship.cool = 0.12; api.sfx.zap(); }
           }
-          if (I.pressed.b) { ship.x = Math.random() * W; ship.y = Math.random() * H; ship.vx = ship.vy = 0; api.sfx.warp(); burst(ship.x, ship.y, 8, '#3bc8ff'); }
+          if (I.pressed.b) { ship.x = api.rnd(10, W - 10); ship.y = api.rnd(TOP + 10, H - 10); ship.vx = ship.vy = 0; api.sfx.warp(); burst(ship.x, ship.y, 8, '#3bc8ff'); }
         } else {
           ship.respawn -= dt;
           if (ship.respawn <= 0) {
@@ -92,9 +98,9 @@ Arcade.register({
             if (!rocks.some(r => near(r, { x: W / 2, y: H / 2 }, 40))) resetShip();
           }
         }
-        for (const s of shots) { s.x += s.vx * dt; s.y += s.vy * dt; s.t -= dt; wrap(s); }
+        for (const s of shots) { s.x += s.vx * dt; s.y += s.vy * dt; s.t -= dt; if (!inside(s)) s.t = 0; }
         shots = shots.filter(s => s.t > 0);
-        for (const r of rocks) { r.x += r.vx * dt; r.y += r.vy * dt; r.rot += r.vr * dt; wrap(r); }
+        for (const r of rocks) { r.x += r.vx * dt; r.y += r.vy * dt; r.rot += r.vr * dt; wall(r, SIZES[r.size].r); }
         for (let i = rocks.length - 1; i >= 0; i--) {
           const r = rocks[i], rad = SIZES[r.size].r;
           const s = shots.find(s => s.t > 0 && near(s, r, rad + 1));
@@ -111,7 +117,7 @@ Arcade.register({
         if (ufo) {
           ufo.x += ufo.vx * dt; ufo.turn -= dt;
           if (ufo.turn <= 0) { ufo.turn = api.rnd(0.8, 1.6); ufo.vy = api.pick([-30, 0, 30]); }
-          ufo.y = (ufo.y + (ufo.vy || 0) * dt + H) % H;
+          ufo.y = api.clamp(ufo.y + (ufo.vy || 0) * dt, TOP + 8, H - 8);
           if (Math.floor(clock * 8) % 2) api.sfx.tone(ufo.small ? 1400 : 900, 0.04, 'triangle', 0.025);
           ufo.fire -= dt;
           if (ufo.fire <= 0) {
@@ -126,7 +132,7 @@ Arcade.register({
           else if (ship.alive && near(ship, ufo, ur + 4)) { killShip(); ufo = null; }
           else if (ufo.x < -20 || ufo.x > W + 20) ufo = null;
         }
-        for (const s of ushots) { s.x += s.vx * dt; s.y += s.vy * dt; s.t -= dt; wrap(s); if (ship.alive && near(s, ship, 5)) { s.t = 0; killShip(); } }
+        for (const s of ushots) { s.x += s.vx * dt; s.y += s.vy * dt; s.t -= dt; if (!inside(s)) s.t = 0; else if (ship.alive && near(s, ship, 5)) { s.t = 0; killShip(); } }
         ushots = ushots.filter(s => s.t > 0);
         for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.t -= dt; }
         bits = bits.filter(b => b.t > 0);
@@ -152,7 +158,8 @@ Arcade.register({
         ctx.fillStyle = '#fff'; for (const s of shots) ctx.fillRect(s.x - 1, s.y - 1, 2, 2);
         ctx.fillStyle = '#ff6b3b'; for (const s of ushots) ctx.fillRect(s.x - 1, s.y - 1, 2, 2);
         for (const b of bits) { ctx.fillStyle = b.c; ctx.fillRect(b.x, b.y, 1, 1); }
-        ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(0, 0, W, 16);
+        ctx.fillStyle = '#4a4a8a'; ctx.fillRect(0, TOP, 1, H - TOP); ctx.fillRect(W - 1, TOP, 1, H - TOP); ctx.fillRect(0, H - 1, W, 1); ctx.fillRect(0, TOP - 1, W, 1);
+        ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(0, 0, W, 15);
         api.text(ctx, api.pad(score, 5), 6, 4, '#fff', 10);
         api.text(ctx, api.pad(Math.max(best, score), 5), W / 2, 4, '#ffd23b', 8, 'center');
         for (let i = 0; i < lives - (ship.alive ? 1 : 0); i++) { ctx.save(); ctx.translate(12 + i * 14, 24); ctx.rotate(-Math.PI / 2); ctx.drawImage(shipImg, -7, -6); ctx.restore(); }

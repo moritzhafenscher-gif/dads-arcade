@@ -1,8 +1,8 @@
 /* DRAGON TOWER — fight your way along each mountain terrace, beat its guardian, climb to the next. */
 Arcade.register({
   id: 'tower', title: 'Dragon Tower', w: 208, h: 160,
-  controls: { pad: 'four', a: 'PUNCH', b: 'KICK', hint: '▲ jump  ▼ crouch  — shake ◀▶ to break free' },
-  help: 'Walk to the end of each terrace and beat the guardian to climb higher. ▼ crouch to duck high stars and hit low. ▲ jump over low stars. If grabbed, tap ◀ ▶ quickly to shake free. Beat each terrace before the 120-second timer runs out.',
+  controls: { pad: 'four', labels: { up: 'JUMP', down: 'CROUCH' }, a: 'PUNCH', b: 'KICK', hint: 'Grabbed? Tap ◀▶ fast to break free' },
+  help: 'Walk to the end of each terrace and beat the guardian to climb higher. Hold CROUCH to duck high stars and hit low. JUMP over low stars — tap ▶ or ◀ first to jump forward. If grabbed, tap ◀ ▶ quickly to shake free. Beat each terrace before the 120-second timer runs out.',
   previewFrames: 150,
   create(api) {
     const W = 208, GY = 146, L = 1500, TOP = 34;
@@ -34,7 +34,7 @@ Arcade.register({
     function startFloor() {
       dir = floor % 2 ? -1 : 1;
       const sx = dir < 0 ? L - 60 : 60;
-      P = { x: sx, jy: 0, vj: 0, vx: 0, face: dir, crouch: false, att: null, inv: 1, energy: 100, grab: 0, lastShake: 0, walkT: 0 };
+      P = { x: sx, jy: 0, vj: 0, vx: 0, face: dir, crouch: false, att: null, inv: 1, energy: 100, grab: 0, lastShake: 0, walkT: 0, walkDir: 0, walkedAt: -1 };
       foes = []; knives = []; popups = [];
       const bc = BOSS_COL[(floor - 1) % 5];
       boss = { x: dir < 0 ? 46 : L - 46, hp: 4 + floor * 2 + loop * 4, max: 4 + floor * 2 + loop * 4, st: 'idle', t: 0, h: 'high', face: -dir, active: false, col: bc, dead: 0 };
@@ -46,7 +46,7 @@ Arcade.register({
     const pop = (x, y, s) => popups.push({ x, y, s, t: 0 });
     function hurt(dmg) {
       if (P.inv > 0 || state !== 'play') return;
-      P.energy -= dmg; P.inv = 0.7; api.sfx.hurt(); api.vibrate(60);
+      P.energy -= dmg; P.inv = 0.7; api.sfx.smack(); api.sfx.hurt(); api.vibrate(60);
     }
     function spawn() {
       const front = Math.random() < 0.6, side = front ? dir : -dir;
@@ -76,7 +76,7 @@ Arcade.register({
         if (s) { P.grab++; api.sfx.swoosh(); }
         if (I.pressed.a || I.pressed.b) P.grab += 0.5;
         P.energy -= 7 * grabbers.length * dt;
-        if (P.grab >= 6) { grabbers.forEach(f => { f.dying = 0.8; f.st = 'fly'; f.face = f.x < P.x ? 1 : -1; score += 100; pop(f.x, GY - 34, 100); }); P.grab = 0; P.inv = 0.6; api.sfx.punch(); api.sfx.small(); }
+        if (P.grab >= 6) { grabbers.forEach(f => { f.dying = 0.8; f.st = 'fly'; f.face = f.x < P.x ? 1 : -1; score += 100; pop(f.x, GY - 34, 100); }); P.grab = 0; P.inv = 0.6; api.sfx.hiyah(); api.sfx.smack(); }
         return;
       }
       P.grab = 0;
@@ -87,9 +87,9 @@ Arcade.register({
         if (mv) P.face = mv;
         if (I.pressed.a || I.pressed.b) {
           P.att = { type: I.pressed.b ? 'kick' : 'punch', t: 0, dur: I.pressed.b ? 0.32 : 0.22 };
-          api.sfx.swoosh();
-        } else if (ground && I.pressed.up) { P.vj = 175; P.jy = 0.1; P.vx = mv * 62; P.crouch = false; api.sfx.jump(); }
-        else if (ground && !P.crouch && mv) { P.x += mv * 62 * dt; P.walkT += dt; }
+          api.sfx.swoosh(); api.sfx[I.pressed.b ? 'hiyah' : 'yah']();
+        } else if (ground && I.pressed.up) { P.vj = 175; P.jy = 0.1; P.vx = (mv || (clock - P.walkedAt < 0.25 ? P.walkDir : 0)) * 62; P.crouch = false; api.sfx.jump(); }
+        else if (ground && !P.crouch && mv) { P.x += mv * 62 * dt; P.walkT += dt; P.walkDir = mv; P.walkedAt = clock; }
       }
       if (!ground || P.jy > 0) { P.jy += P.vj * dt; P.vj -= 540 * dt; P.x += P.vx * dt; if (P.jy <= 0) { P.jy = 0; P.vj = 0; P.vx = 0; } }
       // stay in floor, can't walk through boss
@@ -123,8 +123,8 @@ Arcade.register({
             f.hp--; P.att.done = true;
             if (f.hp <= 0) {
               const pts = f.type === 'knife' ? 500 : f.type === 'imp' ? 200 : 100;
-              score += pts; pop(f.x, GY - 34, pts); f.st = 'fly'; f.dying = 0.8; f.face = -f.face * 0 + (f.x < P.x ? -1 : 1); api.sfx[P.att.type === 'kick' ? 'kick' : 'punch']();
-            } else { f.x += (f.x < P.x ? -1 : 1) * 10; api.sfx.thud(); }
+              score += pts; pop(f.x, GY - 34, pts); f.st = 'fly'; f.dying = 0.8; f.face = f.x < P.x ? -1 : 1; api.sfx.smack(); api.sfx.oof();
+            } else { f.x += (f.x < P.x ? -1 : 1) * 10; api.sfx.smack(); }
           }
         }
       }
@@ -144,7 +144,7 @@ Arcade.register({
     function updateBoss(dt) {
       const b = boss; if (b.dead) return;
       const dx = P.x - b.x, ad = Math.abs(dx);
-      if (!b.active) { if (ad < 170) { b.active = true; b.st = 'walk'; api.sfx.roar(); api.sfx.seq([196, 0, 185, 0, 175], 0.12, 'sawtooth', 0.1); } return; }
+      if (!b.active) { if (ad < 170) { b.active = true; b.st = 'walk'; api.sfx.gong(); api.sfx.roar(); api.sfx.seq([196, 0, 185, 0, 175], 0.12, 'sawtooth', 0.1); } return; }
       b.face = Math.sign(dx) || b.face;
       const sp = 34 + floor * 3 + loop * 6;
       b.t -= dt;
@@ -158,7 +158,7 @@ Arcade.register({
       b.x = api.clamp(b.x, 20, L - 20);
       const box = attackBox();
       if (box && b.st !== 'stun' && b.x > box.x0 - 7 && b.x < box.x1 + 7) {
-        P.att.done = true; b.hp--; b.st = 'stun'; b.t = 0.3; api.sfx[P.att.type === 'kick' ? 'kick' : 'punch'](); api.sfx.thud();
+        P.att.done = true; b.hp--; b.st = 'stun'; b.t = 0.3; api.sfx.smack(); api.sfx[P.att.type === 'kick' ? 'kick' : 'punch'](); api.sfx.oof();
         if (b.hp <= 0) {
           b.dead = 1; const pts = 2000 * floor; score += pts; pop(b.x, GY - 40, pts); api.sfx.boom(); api.sfx.roar();
           state = 'clear'; stT = 3.5; const bonus = Math.floor(timeLeft) * 20 + Math.floor(P.energy) * 10; score += bonus; P.bonus = bonus; api.sfx.win();

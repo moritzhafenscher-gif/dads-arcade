@@ -57,6 +57,18 @@
     if (to) f.frequency.exponentialRampToValueAtTime(to, t + dur);
     s.connect(f); f.connect(envelope(a, t, dur, vol, attack, echo)); s.start(t, Math.random() * 0.9); s.stop(t + dur + 0.02);
   }
+  // a shouted syllable: a buzzy tone through two "mouth" filters that glide from one vowel to another
+  function voice({ f, to, dur = 0.18, vol = 0.5, at = 0, from, into }) {
+    const a = audio(); if (!a) return;
+    const t = a.currentTime + at, o = a.createOscillator(), env = envelope(a, t, dur, vol, 0.02);
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    from.forEach((hz, i) => {
+      const band = a.createBiquadFilter(); band.type = 'bandpass'; band.Q.value = 6;
+      band.frequency.setValueAtTime(hz, t); band.frequency.exponentialRampToValueAtTime(into[i], t + dur);
+      o.connect(band); band.connect(env);
+    });
+    o.start(t); o.stop(t + dur + 0.02);
+  }
   // notes played one after another (0 = rest)
   function tune(notes, step, opts = {}, at = 0) { notes.forEach((f, i) => f && osc(Object.assign({ f, dur: step * 1.3, at: at + i * step }, opts))); }
 
@@ -108,6 +120,12 @@
       tune([784, 740, 659, 587, 523, 494, 440, 392], 0.065, { vol: 0.1 });
       osc({ f: 370, to: 45, dur: 0.55, type: 'sawtooth', vol: 0.12, at: 0.5, wob: 14, depth: 30, echo: true });
     },
+    // fighting
+    yah() { voice({ f: 240, to: 170, dur: 0.15, vol: 0.7, from: [850, 1300], into: [700, 1100] }); },
+    hiyah() { voice({ f: 230, to: 330, dur: 0.1, vol: 0.55, from: [320, 2300], into: [420, 2100] }); voice({ f: 340, to: 160, dur: 0.26, vol: 0.8, at: 0.09, from: [900, 1500], into: [650, 1050] }); },
+    oof() { voice({ f: 150, to: 80, dur: 0.2, vol: 0.7, from: [500, 900], into: [320, 650] }); },
+    smack() { rush({ dur: 0.05, vol: 0.45, cut: 2200, kind: 'bandpass', q: 0.8 }); rush({ dur: 0.12, vol: 0.22, cut: 700 }); osc({ f: 190, to: 50, dur: 0.11, type: 'sine', vol: 0.34 }); },
+    gong() { [98, 147, 233, 311].forEach((f, i) => osc({ f, to: f * 0.98, dur: 1.4 - i * 0.2, type: i ? 'triangle' : 'sine', vol: 0.2 - i * 0.035, echo: true })); rush({ dur: 0.08, vol: 0.15, cut: 1500 }); },
     // voices
     chirp() { [0, 0.09, 0.18].forEach((at, i) => osc({ f: 1800 + i * 260, to: 2800 + i * 260, dur: 0.065, type: 'sine', vol: 0.12, at })); },
     meow() {
@@ -232,6 +250,10 @@
         if (padMode === 'slider') { slider = Math.min(1, Math.max(0, (p.x - pr.left - pr.width * 0.11) / (pr.width * 0.78))); continue; }
         const cx = pr.left + pr.width / 2, cy = pr.top + pr.height / 2, dx = p.x - cx, dy = p.y - cy;
         if (padMode === 'horiz') { if (dx < 0) touchHeld.left = true; else touchHeld.right = true; continue; }
+        if (padEl.classList.contains('named')) { // three rows: button on top, left/right, button below
+          if (dy < -pr.height * 0.17) touchHeld.up = true; else if (dy > pr.height * 0.17) touchHeld.down = true; else if (dx < 0) touchHeld.left = true; else touchHeld.right = true;
+          continue;
+        }
         const dist = Math.hypot(dx, dy); if (dist < pr.width * 0.12) continue;
         const ang = Math.atan2(dy, dx) * 180 / Math.PI; // 8-way with generous diagonals
         if (ang > -67.5 && ang < 67.5) touchHeld.right = true;
@@ -313,7 +335,8 @@
     $('gTitle').textContent = def.title;
     const c = def.controls;
     padMode = c.pad || 'none';
-    const padEl = $('pad'); padEl.className = padMode === 'four' ? '' : padMode; padEl.hidden = padMode === 'none';
+    const padEl = $('pad'), names = c.labels; padEl.className = names ? 'named' : padMode === 'four' ? '' : padMode; padEl.hidden = padMode === 'none';
+    padEl.querySelector('.u').textContent = names ? names.up : '▲'; padEl.querySelector('.d').textContent = names ? names.down : '▼';
     const ba = document.querySelector('.btn.a'), bb = document.querySelector('.btn.b');
     ba.textContent = c.a || ''; ba.hidden = !c.a; bb.textContent = c.b || ''; bb.hidden = !c.b;
     $('hint').textContent = c.hint || '';
