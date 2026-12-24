@@ -2,7 +2,7 @@
 Arcade.register({
   id: 'tower', title: 'Dragon Tower', w: 208, h: 160,
   controls: { pad: 'four', labels: { up: 'JUMP', down: 'CROUCH' }, a: 'PUNCH', b: 'KICK', hint: 'Grabbed? Tap ◀▶ fast to break free' },
-  help: 'Ten terraces, ten guardians, each with its own fighting style. Walk to the end and beat the guardian to climb higher. Hold CROUCH to duck high stars and hit low. JUMP over low stars — tap ▶ or ◀ first to jump forward. If grabbed, tap ◀ ▶ quickly to shake free. Beat each terrace before the 120-second timer runs out.',
+  help: 'Sixteen terraces with mountain steps, holes, traps and an arena, each with its own fighting style. Walk to the end and beat the guardian to climb higher. Hold CROUCH to duck high stars and hit low. JUMP over low stars — tap ▶ or ◀ first to jump forward. If grabbed, tap ◀ ▶ quickly to shake free. Beat each terrace before the 120-second timer runs out.',
   previewFrames: 150,
   create(api) {
     const W = 208, GY = 146, L = 1500, TOP = 34;
@@ -103,36 +103,58 @@ Arcade.register({
     const nextMove = b => (b.style === 'dragon' ? api.pick(['staff', 'leap', 'throw', 'stomp']) : b.style);
     const star = [api.sprite(['..s..', '..s..', 'sswss', '..s..', '..s..'], { s: '#c8d0e8', w: '#5a6078' }), api.sprite(['s...s', '.s.s.', '..w..', '.s.s.', 's...s'], { s: '#c8d0e8', w: '#5a6078' })];
 
+    // The ground as stretches [from, to, height], measured from where you start; height null is a hole.
+    const flat = [[0, L, 0]];
+    const stairs = (heights, len) => heights.map((h, i) => [i * len, i === heights.length - 1 ? L : (i + 1) * len, h]);
+    const SHAPES = [
+      { name: 'THE CLIMB', note: 'STUFE FUER STUFE HOCH!', theme: 2, ground: stairs([0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200], 108) },
+      { name: 'BROKEN BRIDGE', note: 'UEBER DIE LOECHER SPRINGEN!', theme: 7, ground: [[0, 240, 0], [240, 266, null], [266, 430, 0], [430, 458, null], [458, 600, 0], [600, 626, null], [626, 700, 0], [700, 726, null], [726, 900, 0], [900, 928, null], [928, 1060, 0], [1060, 1086, null], [1086, L, 0]] },
+      { name: 'THE HILLS', note: 'BERG UND TAL', theme: 0, ground: [[0, 200, 0], [200, 300, 22], [300, 420, 44], [420, 520, 22], [520, 640, 0], [640, 720, 22], [720, 800, 44], [800, 880, 66], [880, 980, 44], [980, 1100, 22], [1100, 1180, 0], [1180, L, 22]] },
+      { name: 'THE DESCENT', note: 'HINUNTER INS TAL', theme: 6, ground: stairs([220, 198, 176, 154, 132, 110, 88, 66, 44, 22, 0], 108) },
+      { name: 'TRAP HALL', note: 'SPRINGEN UND DUCKEN!', theme: 3, ground: flat, traps: [[260, 'spike'], [400, 'blade'], [520, 'spike'], [640, 'spike'], [760, 'blade'], [900, 'spike'], [1010, 'blade'], [1130, 'spike']] },
+      { name: 'FIGHT ARENA', note: 'ERST 10 GEGNER BESIEGEN!', theme: 1, ground: flat, arena: true },
+    ];
+    const LIST = [];
+    THEMES.forEach((th, i) => { LIST.push({ name: th.name, theme: i, ground: flat, tune: i }); if (SHAPES[i]) LIST.push(Object.assign(SHAPES[i], { tune: THEMES.length + i })); });
     let score = 0, lives = 3, floor = 1, loop = 0, best = api.best, clock = 0, first = 0; // first: the terrace picked at the start
-    const place = () => (floor - 1 + first) % THEMES.length;
+    const place = () => (floor - 1 + first) % LIST.length;
+    let map = LIST[0], theme = 0, len = L, ground = [[0, L, 0]], traps = [], camY = 0, kills = 0;
+    const groundAt = (x) => { const g = ground.find(s => x >= s[0] && x < s[1]); return g ? g[2] : ground[ground.length - 1][2]; };
+    const high = (o) => o.gy + o.jy; // how high something is above the lowest ground
     let P, foes, knives, boss, camX, dir, spawnT, timeLeft, state, stT, popups, waves = [];
 
     function startFloor() {
+      map = LIST[place()]; theme = map.theme; len = map.arena ? W : L; kills = 0;
       dir = floor % 2 ? -1 : 1;
-      const sx = dir < 0 ? L - 60 : 60;
-      P = { x: sx, jy: 0, vj: 0, vx: 0, face: dir, crouch: false, att: null, inv: 1, energy: 100, streak: 0, power: 0, grab: 0, lastShake: 0, walkT: 0, walkDir: 0, walkedAt: -1 };
+      ground = map.arena ? [[0, W, 0]] : map.ground.map(([a, b, h]) => (dir < 0 ? [L - b, L - a, h] : [a, b, h])).sort((a, b) => a[0] - b[0]);
+      traps = (map.traps || []).map(([x, type], i) => ({ x: dir < 0 ? L - x : x, type, ph: i * 0.9 }));
+      const sx = map.arena ? W / 2 : dir < 0 ? L - 60 : 60;
+      P = { gy: groundAt(sx), safe: sx, over: false, x: sx, jy: 0, vj: 0, vx: 0, face: dir, crouch: false, att: null, inv: 1, energy: 100, streak: 0, power: 0, grab: 0, lastShake: 0, walkT: 0, walkDir: 0, walkedAt: -1 };
       foes = []; knives = []; popups = []; waves = [];
-      const bc = BOSS_COL[place() % 5], rank = Math.min(floor, 6);
-      boss = { x: dir < 0 ? 46 : L - 46, hp: 4 + rank * 2 + loop * 4, max: 4 + rank * 2 + loop * 4, st: 'idle', t: 0, h: 'high', face: -dir, active: false, col: bc, dead: 0, style: STYLES[place()], name: BOSS_NAME[place()], jy: 0, cd: 0.6, throws: 0, shown: 0, combo: 0, comboT: 0 };
+      const bc = BOSS_COL[theme % 5], rank = Math.min(floor, 6);
+      const bx = map.arena ? (dir < 0 ? 26 : W - 26) : dir < 0 ? 46 : L - 46;
+      boss = { gy: groundAt(bx), hidden: !!map.arena, x: bx, hp: 4 + rank * 2 + loop * 4, max: 4 + rank * 2 + loop * 4, st: 'idle', t: 0, h: 'high', face: -dir, active: false, col: bc, dead: 0, style: STYLES[theme], name: BOSS_NAME[theme], jy: 0, cd: 0.6, throws: 0, shown: 0, combo: 0, comboT: 0 };
       boss.move = nextMove(boss);
       spawnT = 1.5; timeLeft = 120; state = 'intro'; stT = 2;
-      camX = api.clamp(P.x - W / 2, 0, L - W);
+      camX = api.clamp(P.x - W / 2, 0, len - W); camY = P.gy;
     }
     startFloor();
 
-    const pop = (x, y, s) => popups.push({ x, y, s, t: 0 });
+    const pop = (x, y, s, gy = P.gy) => popups.push({ x, y: y - gy, s, t: 0 });
+    const screenY = (h) => GY - h + camY;
     function hurt(dmg) {
       if (P.inv > 0 || state !== 'play') return;
       P.energy -= dmg; P.inv = 0.7; P.streak = 0; api.sfx.smack(); api.sfx.hurt(); api.vibrate(60);
     }
     function spawn() {
       const front = Math.random() < 0.6, side = front ? dir : -dir;
-      const x = side > 0 ? camX + W + 12 : camX - 12;
-      if (x < 10 || x > L - 10) return;
+      const x = map.arena ? (side > 0 ? W - 6 : 6) : side > 0 ? camX + W + 12 : camX - 12;
+      if (!map.arena && (x < 10 || x > L - 10)) return;
+      const gy = groundAt(x); if (gy === null) return;
       const r = Math.random(), hard = Math.min(floor, 6) + loop * 2;
       let type = 'grab';
       if (r < 0.18 + hard * 0.03) type = 'knife'; else if (hard >= 2 && r < 0.36 + hard * 0.03) type = 'imp';
-      foes.push({ type, x, jy: 0, vj: 0, face: -side, hp: type === 'knife' ? 2 : 1, st: 'walk', t: 0, speed: (type === 'grab' ? 44 : type === 'imp' ? 50 : 40) + hard * 3, dying: 0, cd: 1 });
+      foes.push({ type, gy, x, jy: 0, vj: 0, face: -side, hp: type === 'knife' ? 2 : 1, st: 'walk', t: 0, speed: (type === 'grab' ? 44 : type === 'imp' ? 50 : 40) + hard * 3, dying: 0, cd: 1 });
     }
     function attackBox() { // returns {x0,x1,low,high} if active
       const a = P.att; if (!a) return null;
@@ -140,69 +162,97 @@ Arcade.register({
       if (!active || a.done) return null;
       const reach = a.type === 'punch' ? 22 : 28;
       const air = P.jy > 0;
-      return { x0: Math.min(P.x + P.face * 4, P.x + P.face * reach), x1: Math.max(P.x + P.face * 4, P.x + P.face * reach), low: P.crouch || (a.type === 'kick' && !air), high: !P.crouch, type: a.type };
+      return { h: high(P), x0: Math.min(P.x + P.face * 4, P.x + P.face * reach), x1: Math.max(P.x + P.face * 4, P.x + P.face * reach), low: P.crouch || (a.type === 'kick' && !air), high: !P.crouch, type: a.type };
     }
 
-    function updatePlayer(dt) {
-      const I = api.input, mv = (I.held.right ? 1 : 0) - (I.held.left ? 1 : 0);
+    function updatePlayer(dt, I = api.input) {
+      const mv = (I.held.right ? 1 : 0) - (I.held.left ? 1 : 0);
       if (P.inv > 0) P.inv -= dt;
       const grabbers = foes.filter(f => f.st === 'hold');
       if (grabbers.length) {
         P.att = null; P.crouch = false;
+        if (P.jy > 0) { P.jy = Math.max(0, P.jy - 120 * dt); P.vj = 0; }
         const s = I.pressed.left ? -1 : I.pressed.right ? 1 : 0;
         if (s) { P.grab++; api.sfx.swoosh(); }
         if (I.pressed.a || I.pressed.b) P.grab += 0.5;
         P.energy -= 7 * grabbers.length * dt;
-        if (P.grab >= 6) { grabbers.forEach(f => { f.dying = 0.8; f.st = 'fly'; f.face = f.x < P.x ? 1 : -1; score += 100; pop(f.x, GY - 34, 100); }); P.grab = 0; P.inv = 0.6; api.sfx.hiyah(); api.sfx.smack(); }
+        if (P.grab >= 6) { grabbers.forEach(f => { f.dying = 0.8; f.st = 'fly'; f.face = f.x < P.x ? 1 : -1; score += 100; kills++; pop(f.x, GY - 34, 100); }); P.grab = 0; P.inv = 0.6; api.sfx.hiyah(); api.sfx.smack(); }
         return;
       }
       P.grab = 0;
-      const ground = P.jy <= 0 && P.vj <= 0;
+      const onGround = P.jy <= 0 && P.vj <= 0 && !P.over, was = P.x;
       if (P.att) { P.att.t += dt; if (P.att.t >= P.att.dur) P.att = null; }
       if (!P.att) {
-        if (ground) P.crouch = I.held.down;
+        if (onGround) P.crouch = I.held.down;
         if (mv) P.face = mv;
         if (I.pressed.a || I.pressed.b) {
           P.att = { type: I.pressed.b ? 'kick' : 'punch', t: 0, dur: I.pressed.b ? 0.32 : 0.22 };
           api.sfx.swoosh(); api.sfx[I.pressed.b ? 'hiyah' : 'yah']();
-          if (P.power > 0) { waves.push({ x: P.x + P.face * 14, y: P.jy, d: P.face, t: 0.75 }); api.sfx.warp(); }
-        } else if (ground && I.pressed.up) { P.vj = 175; P.jy = 0.1; P.vx = (mv || (clock - P.walkedAt < 0.25 ? P.walkDir : 0)) * 62; P.crouch = false; api.sfx.jump(); }
-        else if (ground && !P.crouch && mv) { P.x += mv * 62 * dt; P.walkT += dt; P.walkDir = mv; P.walkedAt = clock; }
+          if (P.power > 0) { waves.push({ x: P.x + P.face * 14, y: high(P), d: P.face, t: 0.75 }); api.sfx.warp(); }
+        } else if (onGround && I.pressed.up) { P.vj = 175; P.jy = 0.1; P.vx = (mv || (clock - P.walkedAt < 0.25 ? P.walkDir : 0)) * 62; P.crouch = false; api.sfx.jump(); }
+        else if (onGround && !P.crouch && mv) { P.x += mv * 62 * dt; P.walkT += dt; P.walkDir = mv; P.walkedAt = clock; }
       }
-      if (!ground || P.jy > 0) { P.jy += P.vj * dt; P.vj -= 540 * dt; P.x += P.vx * dt; if (P.jy <= 0) { P.jy = 0; P.vj = 0; P.vx = 0; } }
+      if (!onGround) P.x += P.vx * dt;
       // stay in floor, can't walk through boss
-      let lo = 20, hi = L - 20;
-      if (!boss.dead) { if (dir < 0) lo = boss.x + 14; else hi = boss.x - 14; }
+      let lo = 20, hi = len - 20;
+      if (map.arena) { lo = 8; hi = W - 8; } else if (!boss.dead) { if (dir < 0) lo = boss.x + 14; else hi = boss.x - 14; }
       P.x = api.clamp(P.x, lo, hi);
+      // steps: a higher one stops you, a lower one or a hole makes you fall
+      const g = groundAt(P.x), now = high(P);
+      if (g !== null && g > now + 1) P.x = was;
+      else {
+        P.over = g === null;
+        if (!P.over) { const fell = onGround && g < P.gy; P.jy = now - g; P.gy = g; if (fell) P.vx = mv * 62; }
+      }
+      if (!onGround || P.jy > 0 || P.over) { P.jy += P.vj * dt; P.vj -= 540 * dt; if (P.jy <= 0 && !P.over) { P.jy = 0; P.vj = 0; P.vx = 0; } }
+      if (P.over && P.jy < -40) { // down a hole: climb back where you last stood
+        P.energy -= 20; P.streak = 0; api.sfx.die(); api.vibrate(150); P.x = P.safe; P.gy = groundAt(P.x); P.jy = 0; P.vj = 0; P.vx = 0; P.over = false; P.inv = 1.2; P.att = null;
+      }
+      if (P.jy <= 0 && !P.over && groundAt(P.x - 14) === P.gy && groundAt(P.x + 14) === P.gy) P.safe = P.x;
+      for (const tr of traps) {
+        if (tr.type === 'spike') { if (spikeUp(tr) === 2 && Math.abs(P.x - tr.x) < 9 && P.jy < 12) hurt(14); }
+        else if (Math.abs(P.x - bladeX(tr)) < 7 && !P.crouch && P.jy < 26) hurt(14);
+      }
+    }
+    // spikes: 0 hidden, 1 about to come up, 2 up. blades swing to and fro at head height.
+    const spikeUp = (tr) => { const c = (clock + tr.ph) % 2.6; return c < 1.5 ? 0 : c < 1.95 ? 1 : 2; };
+    const bladeX = (tr) => tr.x + Math.sin((clock + tr.ph) * 2.2) * 34;
+    // foes stay on their level: they drop down steps but never climb or cross holes
+    function walkFoe(f, nx) {
+      const g = groundAt(nx);
+      if (g === null || g > high(f) + 1) return;
+      if (g < f.gy) f.jy += f.gy - g; else f.jy = Math.max(0, f.jy - (g - f.gy));
+      f.gy = g; f.x = nx;
     }
 
     function updateFoes(dt) {
       const box = attackBox();
       for (const f of foes) {
         if (f.st === 'fly') { f.dying -= dt; f.x += f.face * 70 * dt; f.jy += (f.dying > 0.4 ? 60 : -80) * dt; continue; }
-        const dx = P.x - f.x, ad = Math.abs(dx); f.face = Math.sign(dx) || 1;
+        const dx = P.x - f.x, ad = Math.abs(dx), level = Math.abs(high(P) - f.gy); f.face = Math.sign(dx) || 1;
+        if (f.type !== 'imp' && f.jy > 0 && f.st !== 'hold') f.jy = Math.max(0, f.jy - 140 * dt);
         if (f.type === 'grab') {
-          if (f.st === 'hold') { f.x = P.x - f.face * 8; continue; }
-          f.x += f.face * f.speed * dt; f.walkT = (f.walkT || 0) + dt;
-          if (ad < 10 && P.jy < 12 && P.inv <= 0 && state === 'play') { f.st = 'hold'; api.sfx.tone(140, 0.2, 'square', 0.1); }
+          if (f.st === 'hold') { f.x = P.x - f.face * 8; f.gy = P.gy; f.jy = P.jy; continue; }
+          walkFoe(f, f.x + f.face * f.speed * dt); f.walkT = (f.walkT || 0) + dt;
+          if (ad < 10 && level < 12 && P.inv <= 0 && state === 'play') { f.st = 'hold'; api.sfx.tone(140, 0.2, 'square', 0.1); }
         } else if (f.type === 'knife') {
           f.cd -= dt;
-          if (f.st === 'walk') { if (ad > 72) { f.x += f.face * f.speed * dt; f.walkT = (f.walkT || 0) + dt; } else if (ad < 56) f.x -= f.face * f.speed * 0.6 * dt; if (f.cd <= 0 && ad < 110) { f.st = 'wind'; f.t = 0.35; f.h = Math.random() < 0.5 ? 'high' : 'low'; } }
-          else if (f.st === 'wind') { f.t -= dt; if (f.t <= 0) { knives.push({ x: f.x + f.face * 8, h: f.h, d: f.face }); f.st = 'walk'; f.cd = api.rnd(1.3, 2.2); api.sfx.swoosh(); api.sfx.zap(); } }
+          if (f.st === 'walk') { if (ad > 72) { walkFoe(f, f.x + f.face * f.speed * dt); f.walkT = (f.walkT || 0) + dt; } else if (ad < 56) walkFoe(f, f.x - f.face * f.speed * 0.6 * dt); if (f.cd <= 0 && ad < 110 && level < 30) { f.st = 'wind'; f.t = 0.35; f.h = Math.random() < 0.5 ? 'high' : 'low'; } }
+          else if (f.st === 'wind') { f.t -= dt; if (f.t <= 0) { knives.push({ x: f.x + f.face * 8, h: f.h, d: f.face, gy: f.gy }); f.st = 'walk'; f.cd = api.rnd(1.3, 2.2); api.sfx.swoosh(); api.sfx.zap(); } }
         } else if (f.type === 'imp') {
-          if (f.jy <= 0) { f.jy = 0; if (ad < 26 && Math.random() < 0.08) { f.vj = 150; f.vx = f.face * 70; } else { f.x += f.face * f.speed * dt; f.vj = Math.random() < 0.03 ? 80 : 0; f.vx = f.face * f.speed; } }
-          f.jy += (f.vj || 0) * dt; f.vj = (f.vj || 0) - 420 * dt; if (f.jy > 0) f.x += (f.vx || 0) * dt;
+          if (f.jy <= 0) { f.jy = 0; if (ad < 26 && Math.random() < 0.08) { f.vj = 150; f.vx = f.face * 70; } else { walkFoe(f, f.x + f.face * f.speed * dt); f.vj = Math.random() < 0.03 ? 80 : 0; f.vx = f.face * f.speed; } }
+          f.jy += (f.vj || 0) * dt; f.vj = (f.vj || 0) - 420 * dt; if (f.jy > 0) walkFoe(f, f.x + (f.vx || 0) * dt);
           if (f.jy < 0) f.jy = 0;
-          if (ad < 9 && Math.abs(f.jy + 6 - (P.jy + (P.crouch ? 8 : 16))) < 14 && P.inv <= 0) { hurt(10); f.x -= f.face * 24; f.jy = 0; }
+          if (ad < 9 && Math.abs(high(f) + 6 - (high(P) + (P.crouch ? 8 : 16))) < 14 && P.inv <= 0) { hurt(10); walkFoe(f, f.x - f.face * 24); f.jy = 0; }
         }
         // get hit
-        if (box && f.st !== 'fly' && f.x > box.x0 - 5 && f.x < box.x1 + 5) {
+        if (box && f.st !== 'fly' && f.x > box.x0 - 5 && f.x < box.x1 + 5 && Math.abs(high(f) - box.h) < 24) {
           if (box.high || box.low) { // imps are tall enough for any attack
             f.hp--; P.att.done = true;
             if (f.hp <= 0) {
               const pts = f.type === 'knife' ? 500 : f.type === 'imp' ? 200 : 100;
-              score += pts; pop(f.x, GY - 34, pts); f.st = 'fly'; f.dying = 0.8; f.face = f.x < P.x ? -1 : 1; api.sfx.smack(); api.sfx.oof(); api.fx.hit(f.x - camX, GY - 18, ['#ffd23b', '#ffffff'], { noPop: true }); charge();
-            } else { f.x += (f.x < P.x ? -1 : 1) * 10; api.sfx.smack(); }
+              score += pts; kills++; pop(f.x, GY - 34, pts, f.gy); f.st = 'fly'; f.dying = 0.8; f.face = f.x < P.x ? -1 : 1; api.sfx.smack(); api.sfx.oof(); api.fx.hit(f.x - camX, screenY(f.gy) - 18, ['#ffd23b', '#ffffff'], { noPop: true }); charge();
+            } else { walkFoe(f, f.x + (f.x < P.x ? -1 : 1) * 10); api.sfx.smack(); }
           }
         }
       }
@@ -210,9 +260,9 @@ Arcade.register({
       // knives
       for (const k of knives) {
         k.x += k.d * 115 * dt;
-        if (box && k.x > box.x0 - 3 && k.x < box.x1 + 3 && ((k.h === 'high' && box.high) || (k.h === 'low' && box.low))) { k.gone = true; api.sfx.clang(); continue; }
+        if (box && k.x > box.x0 - 3 && k.x < box.x1 + 3 && Math.abs(k.gy - box.h) < 24 && ((k.h === 'high' && box.high) || (k.h === 'low' && box.low))) { k.gone = true; api.sfx.clang(); continue; }
         if (Math.abs(k.x - P.x) < 6) {
-          const hit = k.h === 'high' ? (!P.crouch && P.jy < 14) : P.jy < 8;
+          const over = high(P) - k.gy, hit = k.h === 'high' ? (!P.crouch && over < 14 && over > -20) : over < 8 && over > -14;
           if (hit) { k.gone = true; hurt(12); }
         }
       }
@@ -221,8 +271,9 @@ Arcade.register({
 
     function updateBoss(dt) {
       const b = boss; if (b.dead) return;
-      const dx = P.x - b.x, ad = Math.abs(dx);
-      if (!b.active) { if (ad < 170) { b.active = true; b.st = 'walk'; b.shown = 2; api.sfx.gong(); api.sfx.roar(); api.sfx.seq([196, 0, 185, 0, 175], 0.12, 'sawtooth', 0.1); } return; }
+      if (b.hidden) { if (kills < 10) return; b.hidden = false; }
+      const dx = P.x - b.x, ad = Math.abs(dx), over = high(P) - b.gy;
+      if (!b.active) { if (ad < 170 && Math.abs(over) < 40) { b.active = true; b.st = 'walk'; b.shown = 2; api.sfx.gong(); api.sfx.roar(); api.sfx.seq([196, 0, 185, 0, 175], 0.12, 'sawtooth', 0.1); } return; }
       b.shown -= dt;
       if (b.st !== 'leap') b.face = Math.sign(dx) || b.face;
       const sp = 34 + Math.min(floor, 6) * 3 + loop * 6, quick = Math.max(0.3, 0.55 - Math.min(floor, 6) * 0.03 - loop * 0.08);
@@ -243,31 +294,32 @@ Arcade.register({
       else if (b.st === 'wind') { if (b.counter && ad > 30) walk(2.6); if (b.t <= 0) { set('swing', 0.2); api.sfx.swoosh(); } }
       else if (b.st === 'swing') {
         if (b.counter && ad > 30) walk(3);
-        if (!b.hitDone && ad < 40) { const hit = b.h === 'high' ? (!P.crouch && P.jy < 16) : P.jy < 9; if (hit) { b.hitDone = true; hurt(16); } }
+        if (!b.hitDone && ad < 40) { const hit = b.h === 'high' ? (!P.crouch && over < 16 && over > -20) : over < 9 && over > -14; if (hit) { b.hitDone = true; hurt(16); } }
         if (b.t <= 0) { set('back', 0.45); b.hitDone = false; b.counter = false; }
       } else if (b.st === 'crouch') { // tiger leap: aims just in front of where you stand now
         if (b.t <= 0) { b.st = 'leap'; b.vj = 230; b.vx = (P.x - b.face * 16 - b.x) / (460 / 540); api.sfx.jump(); api.sfx.roar(); }
       } else if (b.st === 'leap') {
         b.jy += b.vj * dt; b.vj -= 540 * dt; b.x += b.vx * dt;
-        if (b.jy <= 0) { b.jy = 0; api.sfx.thud(); if (Math.abs(P.x - b.x) < 28 && P.jy < 10) hurt(16); set('back', 0.6); }
+        if (b.jy <= 0) { b.jy = 0; api.sfx.thud(); if (Math.abs(P.x - b.x) < 28 && over < 10 && over > -14) hurt(16); set('back', 0.6); }
       } else if (b.st === 'aim') {
-        if (b.t <= 0) { knives.push({ x: b.x + b.face * 12, h: b.h, d: b.face }); api.sfx.swoosh(); api.sfx.zap(); b.cd = 1.0; set('walk', 0); if (++b.throws >= 3) { b.throws = 0; b.move = b.style === 'dragon' ? nextMove(b) : 'staff'; } }
+        if (b.t <= 0) { knives.push({ x: b.x + b.face * 12, h: b.h, d: b.face, gy: b.gy }); api.sfx.swoosh(); api.sfx.zap(); b.cd = 1.0; set('walk', 0); if (++b.throws >= 3) { b.throws = 0; b.move = b.style === 'dragon' ? nextMove(b) : 'staff'; } }
       } else if (b.st === 'raise') { // stone fist: a shockwave runs along the ground, jump over it
-        if (b.t <= 0) { knives.push({ x: b.x + b.face * 14, h: 'wave', d: b.face }); api.sfx.boom(); api.vibrate(80); set('back', 0.7); }
+        if (b.t <= 0) { knives.push({ x: b.x + b.face * 14, h: 'wave', d: b.face, gy: b.gy }); api.sfx.boom(); api.vibrate(80); set('back', 0.7); }
       } else if (b.st === 'back') { b.x -= b.face * sp * 0.8 * dt; if (b.t <= 0) { b.st = 'walk'; b.move = nextMove(b); } }
       else if (b.st === 'stun') { b.x -= b.face * 20 * dt; if (b.t <= 0) b.st = 'walk'; }
-      b.x = api.clamp(b.x, 20, L - 20);
-      const box = attackBox();
+      // the guardian never leaves its own level
+      if (map.arena) b.x = api.clamp(b.x, 14, W - 14); else { const end = ground.find(s => (dir < 0 ? s[0] === 0 : s[1] === L)); b.x = api.clamp(b.x, Math.max(20, end[0] + 8), Math.min(L - 20, end[1] - 8)); }
+      const hitBox = attackBox(), box = hitBox && Math.abs(b.gy + b.jy - hitBox.h) < 24 ? hitBox : null;
       if (box && (b.st === 'guard' || b.counter) && b.st !== 'stun' && b.x > box.x0 - 7 && b.x < box.x1 + 7) { P.att.done = true; api.sfx.clang(); }
       else if (box && b.st !== 'stun' && b.jy < 14 && b.x > box.x0 - 7 && b.x < box.x1 + 7) {
         P.att.done = true; b.hp--; b.jy = 0; b.counter = false; b.comboT = 1.3;
         if (++b.combo >= 2) { b.combo = 0; set('guard', 0.4); } else set('stun', 0.3); // two hits in a row and the guardian blocks, then strikes back
-        api.sfx.smack(); api.sfx[P.att.type === 'kick' ? 'kick' : 'punch'](); api.sfx.oof(); api.fx.hit(b.x - camX, GY - 24, ['#ffd23b', '#ffffff'], { noPop: true }); charge();
+        api.sfx.smack(); api.sfx[P.att.type === 'kick' ? 'kick' : 'punch'](); api.sfx.oof(); api.fx.hit(b.x - camX, screenY(b.gy) - 24, ['#ffd23b', '#ffffff'], { noPop: true }); charge();
         if (b.hp <= 0) beaten(b);
       }
     }
     function beaten(b) {
-      b.dead = 1; const pts = 2000 * floor; score += pts; pop(b.x, GY - 40, pts); api.sfx.boom(); api.sfx.roar(); api.fx.hit(b.x - camX, GY - 20, ['#ff3b6b', '#ffd23b'], { big: true, noPop: true }); api.fx.shout('K.O.!', '#ff3b6b');
+      b.dead = 1; const pts = 2000 * floor; score += pts; pop(b.x, GY - 40, pts, b.gy); api.sfx.boom(); api.sfx.roar(); api.fx.hit(b.x - camX, screenY(b.gy) - 20, ['#ff3b6b', '#ffd23b'], { big: true, noPop: true }); api.fx.shout('K.O.!', '#ff3b6b');
       state = 'clear'; stT = 3.5; const bonus = Math.floor(timeLeft) * 20 + Math.floor(P.energy) * 10; score += bonus; P.bonus = bonus; api.sfx.win();
     }
     // six hits without getting hurt wake the dragon: every strike then throws a wave
@@ -280,78 +332,102 @@ Arcade.register({
       const b = boss;
       for (const w of waves) {
         w.x += w.d * 170 * dt; w.t -= dt;
-        for (const f of foes) if (f.st !== 'fly' && Math.abs(f.x - w.x) < 10) { const pts = 200; score += pts; pop(f.x, GY - 34, pts); f.st = 'fly'; f.dying = 0.8; f.face = w.d; api.sfx.smack(); api.fx.hit(f.x - camX, GY - 16, ['#ffb03a', '#ffffff'], { noPop: true }); }
+        for (const f of foes) if (f.st !== 'fly' && Math.abs(f.x - w.x) < 10 && Math.abs(high(f) - w.y) < 24) { const pts = 200; score += pts; kills++; pop(f.x, GY - 34, pts, f.gy); f.st = 'fly'; f.dying = 0.8; f.face = w.d; api.sfx.smack(); api.fx.hit(f.x - camX, screenY(f.gy) - 16, ['#ffb03a', '#ffffff'], { noPop: true }); }
         knives = knives.filter(k => Math.abs(k.x - w.x) >= 9);
-        if (!b.dead && b.active && !w.boss && Math.abs(b.x - w.x) < 12) { w.boss = true; w.t = 0; b.hp--; api.sfx.punch(); api.fx.hit(b.x - camX, GY - 24, ['#ffb03a', '#ffffff'], { big: true, noPop: true }); if (b.hp <= 0) beaten(b); }
+        if (!b.dead && b.active && !w.boss && Math.abs(b.x - w.x) < 12 && Math.abs(b.gy - w.y) < 24) { w.boss = true; w.t = 0; b.hp--; api.sfx.punch(); api.fx.hit(b.x - camX, screenY(b.gy) - 24, ['#ffb03a', '#ffffff'], { big: true, noPop: true }); if (b.hp <= 0) beaten(b); }
       }
       waves = waves.filter(w => w.t > 0);
     }
 
     return {
       get score() { return score; },
-      get theme() { return place(); },
+      get theme() { return map.tune; },
       start(n) { first = n - 1; startFloor(); },
-      get dbg() { return { P, foes, knives, boss, state, waves, charge, goto(n) { floor = n; startFloor(); state = 'play'; stT = 0; } }; },
+      get dbg() { return { P, foes, knives, boss, state, waves, charge, map, ground, traps, kills, win() { kills = 10; }, probe(dt, keys) { clock += dt; updatePlayer(dt, keys); return { x: P.x, gy: P.gy, jy: P.jy }; }, goto(n) { floor = n; startFloor(); state = 'play'; stT = 0; } }; },
       update(dt) {
         clock += dt;
         for (const p of popups) p.t += dt; popups = popups.filter(p => p.t < 1);
         if (state === 'intro') { stT -= dt; if (stT <= 0) state = 'play'; }
         else if (state === 'dead') { stT -= dt; if (stT <= 0) { lives--; if (lives <= 0) { api.over(score); return; } startFloor(); } return; }
-        else if (state === 'clear') { stT -= dt; if (stT <= 0) { floor++; if (floor > THEMES.length) { floor = 1; loop++; score += 10000; } startFloor(); } return; }
+        else if (state === 'clear') { stT -= dt; if (stT <= 0) { floor++; if (floor > LIST.length) { floor = 1; loop++; score += 10000; } startFloor(); } return; }
         if (state === 'play') {
           const sec = Math.ceil(timeLeft); timeLeft -= dt; if (Math.ceil(timeLeft) !== sec && timeLeft > 0 && timeLeft < 10) api.sfx.tick();
           if (timeLeft <= 0 || P.energy <= 0) { P.energy = Math.max(0, P.energy); state = 'dead'; stT = 2.2; api.sfx.die(); api.vibrate(250); return; }
           spawnT -= dt;
-          if (spawnT <= 0 && !boss.active && foes.length < 5 + loop) { spawn(); spawnT = Math.max(0.5, api.rnd(0.9, 2.1) - Math.min(floor, 6) * 0.1 - loop * 0.2); }
+          if (spawnT <= 0 && !boss.active && foes.length < (map.arena ? 3 : 5) + loop) { spawn(); spawnT = Math.max(0.5, api.rnd(0.9, 2.1) - Math.min(floor, 6) * 0.1 - loop * 0.2); }
         }
         updatePlayer(dt); updateFoes(dt); updateBoss(dt); updateWaves(dt);
-        camX += (api.clamp(P.x - W / 2 + dir * 30, 0, L - W) - camX) * Math.min(1, dt * 5);
+        camX += (api.clamp(P.x - W / 2 + (map.arena ? 0 : dir * 30), 0, len - W) - camX) * Math.min(1, dt * 5);
+        camY += (P.gy - camY) * Math.min(1, dt * 4);
       },
       draw(ctx) {
-        const th = THEMES[place()];
-        ctx.drawImage(skies[place()], 0, 0);
-        const off = -Math.round(camX);
+        const th = THEMES[theme];
+        ctx.drawImage(skies[theme], 0, 0);
+        const off = -Math.round(camX), cy = Math.round(camY);
+        ctx.save(); ctx.translate(0, Math.round(cy * 0.3)); // scenery sinks slowly while you climb
         for (let x = Math.floor(camX / 88) * 88; x < camX + W + 88; x += 88) th.decor(ctx, x + off, clock);
-        ctx.fillStyle = th.rail; ctx.fillRect(0, GY - 14, W, 2);
-        for (let x = -(Math.round(camX) % 20); x < W; x += 20) ctx.fillRect(x, GY - 14, 3, 14);
-        ctx.fillStyle = th.ground[0]; ctx.fillRect(0, GY, W, 160 - GY); ctx.fillStyle = th.ground[1]; ctx.fillRect(0, GY, W, 1);
-        ctx.fillStyle = th.ground[2]; ctx.fillRect(0, GY + 7, W, 1); for (let x = -(Math.round(camX) % 24); x < W + 24; x += 24) { ctx.fillRect(x, GY + 1, 1, 6); ctx.fillRect(x + 12, GY + 8, 1, 6); }
+        ctx.restore();
+        ctx.fillStyle = '#06040a'; ctx.fillRect(0, GY, W, 160 - GY); // the depth below holes and ledges
+        for (const [a, b, h] of ground) { // the ground: blocks of different height, holes in between
+          const x0 = Math.max(0, a + off), x1 = Math.min(W, b + off); if (x1 <= x0 || h === null) continue;
+          const top = GY - h + cy; if (top >= 160) continue;
+          ctx.fillStyle = th.rail; ctx.fillRect(x0, top - 14, x1 - x0, 2);
+          for (let x = a + off + 4; x < b + off - 2; x += 20) if (x > -3 && x < W) ctx.fillRect(x, top - 14, 3, 14);
+          ctx.fillStyle = th.ground[0]; ctx.fillRect(x0, top, x1 - x0, 160 - top); ctx.fillStyle = th.ground[1]; ctx.fillRect(x0, top, x1 - x0, 2);
+          ctx.fillStyle = th.ground[2]; for (let y = top + 7; y < 160; y += 7) ctx.fillRect(x0, y, x1 - x0, 1);
+          for (let x = a + off; x < b + off; x += 12) if (x >= 0 && x < W) for (let y = top; y < 160; y += 14) { ctx.fillRect(x, y + 2, 1, 5); ctx.fillRect(x + 6, y + 8, 1, 6); }
+          if (a + off >= 0 && a + off < W) ctx.fillRect(a + off, top, 2, 160 - top);
+        }
         if (th.snow) { ctx.fillStyle = '#ffffff'; for (let i = 0; i < 40; i++) ctx.fillRect(Math.floor((i * 53 + clock * 12 + Math.sin(clock + i) * 6) % W), TOP + Math.floor((i * 37 + clock * (18 + i % 3 * 8)) % (GY - TOP)), 1, 1); }
         if (th.drift) { const [col, v] = th.drift; ctx.fillStyle = col; for (let i = 0; i < 34; i++) ctx.fillRect(Math.floor((((i * 53 + clock * 14 + Math.sin(clock + i) * 6) % W) + W) % W), TOP + Math.floor(((((i * 37 + clock * v * (16 + i % 3 * 8)) % (GY - TOP)) + (GY - TOP)) % (GY - TOP))), 1, v > 2 ? 4 : 2); }
         if (th.storm && clock % 4.3 < 0.12) { ctx.fillStyle = 'rgba(200,220,255,0.45)'; ctx.fillRect(0, TOP, W, GY - TOP); }
         // steps up to the next terrace
-        const stx = (dir < 0 ? 0 : L - 42) + off;
-        for (let i = 0; i < 7; i++) api.box(ctx, dir < 0 ? stx + 36 - i * 6 : stx + i * 6, GY - 6 - i * 6, 7, 6 + i * 6, '#7a7a8c', '#a8a8bc', '#4a4a5e', null);
+        if (!map.arena) {
+          const stx = (dir < 0 ? 0 : L - 42) + off, base = GY - boss.gy + cy;
+          for (let i = 0; i < 7; i++) api.box(ctx, dir < 0 ? stx + 36 - i * 6 : stx + i * 6, base - 6 - i * 6, 7, 6 + i * 6, '#7a7a8c', '#a8a8bc', '#4a4a5e', null);
+        }
+        for (const tr of traps) {
+          const base = GY - groundAt(tr.x) + cy;
+          if (tr.type === 'spike') {
+            const up = spikeUp(tr), x = Math.round(tr.x + off) - 9;
+            ctx.fillStyle = '#20101a'; ctx.fillRect(x, base - 2, 19, 3);
+            if (up) for (let i = 0; i < 4; i++) { const hh = up === 2 ? 11 : 3; ctx.fillStyle = up === 2 ? '#e8e8f8' : '#ff3b3b'; ctx.fillRect(x + 2 + i * 5, base - hh, 2, hh); ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 2 + i * 5, base - hh - 1, 1, 1); }
+          } else {
+            const x = Math.round(bladeX(tr) + off);
+            api.line(ctx, Math.round(tr.x + off), TOP, x, base - 24, '#8a8aa0');
+            api.disc(ctx, x, base - 24, 7, '#c8c8d8'); api.disc(ctx, x, base - 24, 4, '#8a1a2a'); ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 9, base - 25, 3, 2); ctx.fillRect(x + 7, base - 25, 3, 2);
+          }
+        }
         // characters
         for (const k of knives) {
-          if (k.h !== 'wave') { api.spr(ctx, star[Math.floor(clock * 14) % 2], k.x + off - 2, (k.h === 'high' ? GY - 24 : GY - 8)); continue; }
+          if (k.h !== 'wave') { api.spr(ctx, star[Math.floor(clock * 14) % 2], k.x + off - 2, screenY(k.gy) - (k.h === 'high' ? 24 : 8)); continue; }
           const x = Math.round(k.x + off), f = Math.floor(clock * 16) % 2;
-          for (const [dx, hh] of [[-6, 4], [-2, 9], [2, 6]]) { ctx.fillStyle = '#ff8a1f'; ctx.fillRect(x + dx, GY - hh - f, 3, hh + f); ctx.fillStyle = '#ffe04a'; ctx.fillRect(x + dx + 1, GY - hh + 2, 1, hh - 2); }
+          for (const [dx, hh] of [[-6, 4], [-2, 9], [2, 6]]) { ctx.fillStyle = '#ff8a1f'; ctx.fillRect(x + dx, screenY(k.gy) - hh - f, 3, hh + f); ctx.fillStyle = '#ffe04a'; ctx.fillRect(x + dx + 1, screenY(k.gy) - hh + 2, 1, hh - 2); }
         }
-        if (!boss.dead || Math.floor(clock * 10) % 2) drawBoss(ctx, off);
+        if (!boss.hidden && (!boss.dead || Math.floor(clock * 10) % 2)) { ctx.save(); ctx.translate(0, Math.round(camY - boss.gy)); drawBoss(ctx, off); ctx.restore(); }
         for (const f of foes) {
           const c = f.type === 'grab' ? GRAB : f.type === 'knife' ? KNIF : IMP;
-          fighter(ctx, f.x + off, GY - f.jy, c, { face: f.face, small: f.type === 'imp', walk: f.walkT || 0, punch: f.st === 'hold' || (f.type === 'knife' && f.st === 'wind'), raise: f.type === 'knife' && f.st === 'wind' && f.h === 'high', fly: f.st === 'fly', crouch: f.type === 'knife' && f.st === 'wind' && f.h === 'low' });
+          fighter(ctx, f.x + off, screenY(high(f)), c, { face: f.face, small: f.type === 'imp', walk: f.walkT || 0, punch: f.st === 'hold' || (f.type === 'knife' && f.st === 'wind'), raise: f.type === 'knife' && f.st === 'wind' && f.h === 'high', fly: f.st === 'fly', crouch: f.type === 'knife' && f.st === 'wind' && f.h === 'low' });
         }
         for (const w of waves) { // the dragon wave
-          const x = Math.round(w.x + off), y = GY - 16 - w.y;
+          const x = Math.round(w.x + off), y = screenY(w.y) - 16;
           for (let i = 0; i < 5; i++) { ctx.fillStyle = ['#ffffff', '#ffe24a', '#ffb03a', '#ff8a1f', '#ff3b3b'][i]; const h = 9 - i; ctx.fillRect(x - w.d * i * 4, y - h + Math.round(Math.sin(clock * 30 + i) * 2), 3, h * 2); }
         }
-        if (P.power > 0) { for (let i = 0; i < 14; i++) { ctx.fillStyle = i % 2 ? '#ffd23b' : '#ff8a1f'; ctx.fillRect(Math.round(P.x + off - 9 + (i * 7 % 18)), Math.round(GY - P.jy - ((clock * 45 + i * 11) % 30)), 1, 3); } }
+        if (P.power > 0) { for (let i = 0; i < 14; i++) { ctx.fillStyle = i % 2 ? '#ffd23b' : '#ff8a1f'; ctx.fillRect(Math.round(P.x + off - 9 + (i * 7 % 18)), Math.round(screenY(high(P)) - ((clock * 45 + i * 11) % 30)), 1, 3); } }
         if (!(P.inv > 0 && state === 'play' && Math.floor(clock * 20) % 2)) {
           const a = P.att, air = P.jy > 0;
-          fighter(ctx, P.x + off, GY - P.jy, HERO, { face: P.face, crouch: P.crouch, walk: P.walkT, punch: a && a.type === 'punch' && a.t > 0.03 && a.t < 0.18, kick: a && a.type === 'kick' && a.t > 0.05 && a.t < 0.27, air, dead: state === 'dead', band: true });
+          fighter(ctx, P.x + off, screenY(high(P)), HERO, { face: P.face, crouch: P.crouch, walk: P.walkT, punch: a && a.type === 'punch' && a.t > 0.03 && a.t < 0.18, kick: a && a.type === 'kick' && a.t > 0.05 && a.t < 0.27, air, dead: state === 'dead', band: true });
         }
-        if (state !== 'clear') for (const p of popups) api.text(ctx, p.s, p.x + off, p.y - p.t * 16, '#fff', 7, 'center');
+        if (state !== 'clear') for (const p of popups) api.text(ctx, p.s, p.x + off, p.y + camY - p.t * 16, '#fff', 7, 'center');
         // HUD
         ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, TOP); ctx.fillStyle = '#c8a050'; ctx.fillRect(0, TOP - 1, W, 1);
         api.text(ctx, 'SCORE ' + api.pad(score), 4, 2, '#fff'); api.text(ctx, 'BEST ' + api.pad(Math.max(score, best)), W - 4, 2, '#ffd23b', 8, 'right');
         api.text(ctx, 'YOU', 4, 12, '#35e0d0'); bar(ctx, 30, 12, P.energy / 100, '#35e0d0');
-        api.text(ctx, 'FOE', 4, 22, '#ff6b6b'); bar(ctx, 30, 22, boss.dead ? 0 : boss.hp / boss.max, '#ff6b6b');
-        api.text(ctx, 'TERRACE ' + (place() + 1) + '/10', W - 4, 12, '#ff9a3c', 8, 'right');
+        api.text(ctx, 'FOE', 4, 22, '#ff6b6b'); if (boss.hidden) api.text(ctx, kills + ' / 10', 30, 22, '#ffd23b'); else bar(ctx, 30, 22, boss.dead ? 0 : boss.hp / boss.max, '#ff6b6b');
+        api.text(ctx, 'TERRACE ' + (place() + 1) + '/' + LIST.length, W - 4, 12, '#ff9a3c', 8, 'right');
         api.text(ctx, 'TIME ' + Math.max(0, Math.ceil(timeLeft)), W - 4, 22, timeLeft < 20 ? '#ff3b3b' : '#9cc8ff', 8, 'right');
         for (let i = 0; i < lives - 1; i++) api.disc(ctx, 103 + i * 8, 15, 2, '#ffd23b');
-        if (state === 'intro') { panel(ctx); api.text(ctx, 'TERRACE ' + (place() + 1) + (loop ? '  ★' + loop : ''), W / 2, 78, '#ffd23b', 14, 'center'); api.text(ctx, THEMES[place()].name, W / 2, 95, '#35e0d0', 9, 'center'); api.text(ctx, dir < 0 ? '◀ GO LEFT' : 'GO RIGHT ▶', W / 2, 107, '#fff', 8, 'center'); }
+        if (state === 'intro') { panel(ctx); api.text(ctx, 'TERRACE ' + (place() + 1) + (loop ? '  ★' + loop : ''), W / 2, 78, '#ffd23b', 14, 'center'); api.text(ctx, map.name, W / 2, 95, '#35e0d0', 9, 'center'); api.text(ctx, map.arena ? 'FIGHT!' : dir < 0 ? '◀ GO LEFT' : 'GO RIGHT ▶', W / 2, 107, '#fff', 8, 'center'); if (map.note) { ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(12, 120, W - 24, 12); api.text(ctx, map.note, W / 2, 122, '#ffd23b', 8, 'center'); } }
         if (state === 'play' && boss.active && boss.shown > 0) api.text(ctx, boss.name, W / 2, 44, '#ff6b6b', 10, 'center');
         if (state === 'clear') { panel(ctx); api.text(ctx, 'TERRACE ' + (place() + 1) + ' CLEAR!', W / 2, 82, '#ffd23b', 8, 'center'); api.text(ctx, 'BONUS ' + (P.bonus || 0), W / 2, 100, '#fff', 9, 'center'); }
         if (state === 'dead') { panel(ctx); api.text(ctx, timeLeft <= 0 ? 'TIME UP' : 'K.O.', W / 2, 88, '#ff3b3b', 14, 'center'); }

@@ -364,6 +364,7 @@ Arcade.register({
         api.text(ctx, 'SC ' + api.pad(score), 3, 1, '#ffffff'); api.text(ctx, 'BEST ' + api.pad(Math.max(score, best)), 221, 1, '#ffd23b', 8, 'right');
         for (let i = 0; i < lives - 1; i++) { ctx.fillStyle = '#ffd400'; ctx.fillRect(4 + i * 9, 12, 6, 3); ctx.fillRect(3 + i * 9, 15, 8, 1); }
         api.text(ctx, 'LEVEL ' + level, 3, 20, '#ff9ad8', 7); api.text(ctx, 'PRIZE ' + bonus, 3, 30, '#3bc8ff', 7);
+        if (bolts.length) api.text(ctx, 'BOLZEN ' + bolts.filter(b => b.got).length + '/' + bolts.length, 3, 40, '#ffd23b', 7);
         if (winT) { ctx.fillStyle = '#000'; ctx.fillRect(14, 114, 196, 22); }
         if (winT) api.text(ctx, 'SAVED! +' + bonus, 112, 120, '#ffd23b', 12, 'center');
         else if (msgT > 0) { ctx.fillStyle = '#000'; ctx.fillRect(14, 108, 196, 34); api.text(ctx, 'LEVEL ' + level + ' CLIMB!', 112, 112, '#ffd23b', 12, 'center'); api.text(ctx, stage.name, 112, 129, '#3bc8ff', 8, 'center'); if (stage.note) { ctx.fillStyle = '#000'; ctx.fillRect(14, 142, 196, 12); api.text(ctx, stage.note, 112, 143, '#ffffff', 8, 'center'); } }
