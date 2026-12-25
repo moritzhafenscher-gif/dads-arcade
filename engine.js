@@ -356,7 +356,8 @@
   function chooseMap() {
     const id = cur.def.id, names = MAPS[id], last = store.get('map_' + id, 1);
     cur.paused = true; cur.choosing = true;
-    showOverlay(`<h2 style="color:var(--cool)">WELCHE KARTE?</h2><div class="maps${names.length > 24 ? ' many' : ''}">${names.map((n, i) => `<button class="${i + 1 === last ? '' : 'alt'}" data-n="${i + 1}"><b>${i + 1}</b>${n}</button>`).join('')}</div>`);
+    showOverlay(`<div class="row small"><button class="alt" id="mapBack">◀ Zurück</button></div><h2 style="color:var(--cool)">WELCHE KARTE?</h2><div class="maps${names.length > 24 ? ' many' : ''}">${names.map((n, i) => `<button class="${i + 1 === last ? '' : 'alt'}" data-n="${i + 1}"><b>${i + 1}</b>${n}</button>`).join('')}</div>`);
+    $('mapBack').onclick = () => { sfx.click(); goMenu(); };
     $('overlay').querySelectorAll('.maps button').forEach(b => {
       b.onclick = () => { const n = +b.dataset.n; store.set('map_' + id, n); cur.choosing = false; cur.paused = false; hideOverlay(); startOn(n); sfx.coin(); Music.play(id, cur.inst.theme || 0); };
     });
