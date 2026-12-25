@@ -176,7 +176,8 @@ Arcade.register({
       pl = { x: sx, y: yAt(sg, sx), from: 0, g: sg, st: 'walk', vx: 0, vy: 0, dir: 1, lad: null, ham: 0, walkT: 0 };
       tires = []; hammers = stage.hammers.map(([x, f]) => ({ x, g: f, taken: false }));
       bonus = D ? [9000, 7000, 5500][D.tier] - (D.tier === 2 ? D.step * 100 : 0) : Math.min(8000, 4000 + level * 1000); bonusT = 0;
-      if (D && D.tier === 2) hammers = []; // hard: no hammer to hide behind throwT = 1.5; throwAnim = 0; dead = false; winT = 0;
+      if (D && D.tier === 2) hammers = []; // hard: no hammer to hide behind
+      throwT = 1.5; throwAnim = 0; dead = false; winT = 0;
     }
     reset();
     const tireSpeed = () => 48 + level * 8;
