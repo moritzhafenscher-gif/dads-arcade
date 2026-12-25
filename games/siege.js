@@ -22,7 +22,8 @@ Arcade.register({
       for (let x = 0; x < W; x++) { const y = 212 - Math.round(Math.sin(x / 31) * 7 + Math.sin(x / 11) * 2); g.fillStyle = '#0e1a20'; g.fillRect(x, y, 1, GROUND - y); }
       g.fillStyle = '#3a2410'; g.fillRect(0, GROUND, W, H - GROUND); g.fillStyle = '#5ab83a'; g.fillRect(0, GROUND, W, 1);
     });
-    let score = 0, lives = 3, wave = 0, best = api.best, clock = 0, extraGiven = false, pierceT = 0;
+    const D = api.diff, pace = D ? D.pace : 1, angry = D ? [0, 2, 6][D.tier] : 0; // angry: extra bomb pressure
+    let score = 0, lives = D ? D.lives : 3, wave = 0, best = api.best, clock = 0, extraGiven = false, pierceT = 0;
     let aliens, dir, stepT, frame, beat, shot, bombs, ship, shipT, bunkers, pl, booms, state, stT;
 
     function makeBunkers() {
@@ -175,14 +176,14 @@ Arcade.register({
         if (pierceT > 0) pierceT -= dt;
         for (const b of booms) b.t += dt; booms = booms.filter(b => b.t < 0.5);
         if (state === 'dead') { stT -= dt; if (stT <= 0) { if (lives <= 0) { api.over(score); return; } pl = { x: W / 2, alive: true, safe: 1.6 }; state = 'play'; } return; }
-        if (state === 'clear') { stT -= dt; if (stT <= 0) { newWave(); state = 'play'; } return; }
+        if (state === 'clear') { stT -= dt; if (stT <= 0) { if (D) { api.clear(); return; } newWave(); state = 'play'; } return; }
         const I = api.input, live = alive();
         if (pl.safe > 0) pl.safe -= dt;
         pl.x = api.clamp(pl.x + ((I.held.right ? 1 : 0) - (I.held.left ? 1 : 0)) * 80 * dt, 10, W - 10);
         if (!shot && I.held.a) { shot = { x: pl.x, y: PY - 6 }; api.sfx.shoot(); }
         // march: fewer aliens = faster steps
-        if (stage.move) { stage.move(dt, live); if (state !== 'play') return; }
-        else stepT -= dt;
+        if (stage.move) { stage.move(dt * pace, live); if (state !== 'play') return; }
+        else stepT -= dt * pace;
         if (!stage.move && stepT <= 0 && live.length) {
           stepT = Math.max(0.055, 0.75 * live.length / 37 - wave * 0.01); // the last one stays slower than the cannon
           const minX = Math.min(...live.map(a => a.x)), maxX = Math.max(...live.map(a => a.x));
@@ -193,14 +194,14 @@ Arcade.register({
           if (live.some(a => a.y + 7 >= PY - 2)) { lives = 1; pl.alive = true; hitPlayer(); return; }
         }
         // alien bombs
-        if (!stage.nobombs && live.length && bombs.length < Math.min(4, 1 + Math.floor(wave / 2) + 1) && Math.random() < dt * (1.2 + wave * 0.25)) {
+        if (!stage.nobombs && live.length && bombs.length < Math.min(4, 1 + Math.floor(wave / 2) + 1) + (angry > 4 ? 3 : 0) && Math.random() < dt * pace * (1.2 + (wave + angry) * 0.25)) {
           const cols = {}; for (const a of live) if (!cols[a.x] || cols[a.x].y < a.y) cols[a.x] = a;
           const bottoms = Object.values(cols);
           const shooter = Math.random() < 0.4 ? bottoms.reduce((m, a) => (Math.abs(a.x + 5 - pl.x) < Math.abs(m.x + 5 - pl.x) ? a : m)) : api.pick(bottoms);
-          bombs.push({ x: shooter.x + 5, y: shooter.y + 8, v: api.rnd(80, 110) + wave * 5, zig: Math.random() < 0.5 });
+          bombs.push({ x: shooter.x + 5, y: shooter.y + 8, v: api.rnd(80, 110) + (wave + angry) * 5, zig: Math.random() < 0.5 });
         }
         for (const b of bombs) {
-          b.y += b.v * dt; b.x += (b.vx || 0) * dt;
+          b.y += b.v * dt * pace; b.x += (b.vx || 0) * dt * pace;
           if (bunkerHit(b.x, b.y + 3, 2)) { b.dead = true; api.sfx.thud(); continue; }
           if (pl.alive && Math.abs(b.x - pl.x) < 6 && b.y + 3 > PY && b.y < PY + 7) { b.dead = true; hitPlayer(); }
           if (b.y > GROUND) { b.dead = true; booms.push({ x: b.x, y: GROUND - 2, t: 0.25 }); }

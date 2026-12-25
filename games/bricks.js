@@ -91,7 +91,9 @@ Arcade.register({
     WALLS.forEach((rows, i) => { LIST.push({ rows, tune: i }); if (SPECIALS[i]) LIST.push(Object.assign(SPECIALS[i], { tune: WALLS.length + i })); });
     let stage = LIST[0], stageT = 0, fallen = 0;
     let off = 0;
-    let score = 0, balls = 3, level = 0, best = api.best, clock = 0;
+    const D = api.diff, pace = D ? D.pace : 1;
+    const padW = D ? [40, 30, 24 - Math.floor(D.step / 4)][D.tier] : 30, lifeCount = D ? D.lives + (D.tier === 2 ? 1 : 0) : 3, topSpeed = D ? [170, 220, 265][D.tier] : 260;
+    let score = 0, balls = lifeCount, level = 0, best = api.best, clock = 0;
     let bricks, pad, ball, balls_, hits, wait, flash, drops = [], lasers = [], wideT = 0, fireT = 0, laserT = 0, laserCool = 0;
     // capsules that fall out of broken bricks
     const POWERS = { W: ['#3bc8ff', 'BREIT!'], M: ['#ff6ba8', 'MULTIBALL!'], F: ['#ff8a1f', 'FEUERBALL!'], L: ['#6bff9a', 'LASER!'], '+': ['#ffd23b', 'EXTRALEBEN!'] };
@@ -106,11 +108,11 @@ Arcade.register({
       serve();
     }
     function serve() {
-      pad = pad || { x: W / 2, w: 30 }; pad.w = 30; hits = 0; drops = []; lasers = []; wideT = fireT = laserT = 0;
-      ball = { x: pad.x, y: PY - 4, vx: 0, vy: 0, sp: Math.min(190, 122 + level * 9), stuck: true }; balls_ = [ball]; wait = 1.4;
+      pad = pad || { x: W / 2, w: padW }; pad.w = padW; hits = 0; drops = []; lasers = []; wideT = fireT = laserT = 0;
+      ball = { x: pad.x, y: PY - 4, vx: 0, vy: 0, sp: Math.min(topSpeed, Math.min(190, 122 + level * 9) * pace), stuck: true }; balls_ = [ball]; wait = 1.4;
     }
     newLevel();
-    function bump(extra) { for (const q of balls_) { const s = Math.min(260, q.sp + extra), k = s / q.sp; q.sp = s; q.vx *= k; q.vy *= k; } }
+    function bump(extra) { for (const q of balls_) { const s = Math.min(topSpeed, q.sp + extra), k = s / q.sp; q.sp = s; q.vx *= k; q.vy *= k; } }
     function breakBrick(b, dmg) {
       if (b.steel) { api.sfx.clang(); return; }
       b.hp -= dmg;
@@ -119,7 +121,8 @@ Arcade.register({
       api.fx.hit(b.x + BW / 2, b.y + 3, b.silver ? ['#f0f4ff', '#a8b0c0'] : [ROWC[b.r][0], ROWC[b.r][1]], { noPop: true, n: 9 });
       api.sfx.ding(440 + (4 - b.r) * 110);
       if (hits % 8 === 0) { bump(14); api.sfx.swoosh(); }
-      if (drops.length < 2 && (hits === 3 || Math.random() < 0.11)) { const r = Math.random(), k = r < 0.27 ? 'M' : r < 0.5 ? 'W' : r < 0.72 ? 'F' : r < 0.95 ? 'L' : '+'; drops.push({ x: b.x + BW / 2, y: b.y, k }); }
+      const hard = D && D.tier === 2;
+      if (drops.length < 2 && ((hits === 3 && !hard) || Math.random() < (D ? [0.2, 0.11, 0.045][D.tier] : 0.11))) { const r = Math.random(), k = r < 0.27 ? 'M' : r < 0.5 ? 'W' : r < 0.72 ? 'F' : r < 0.95 || hard ? 'L' : '+'; drops.push({ x: b.x + BW / 2, y: b.y, k }); }
     }
     function grab(k) {
       api.sfx.power(); api.fx.shout(POWERS[k][1], POWERS[k][0]); score += 50;
@@ -133,13 +136,13 @@ Arcade.register({
     return {
       get score() { return score; },
       get theme() { return stage.tune; },
-      start(n) { off = n - 1; level--; balls--; newLevel(); if (level === 1) balls = 3; },
+      start(n) { off = n - 1; level--; balls--; newLevel(); if (level === 1) balls = lifeCount; },
       get dbg() { return { ball, pad, bricks, balls: balls_, drops, walls: LIST, stage, grab, goto(n) { level = n - 1; newLevel(); } }; },
       update(dt) {
         clock += dt; if (flash > 0) flash -= dt;
         const I = api.input;
         if (wideT > 0) wideT -= dt; if (fireT > 0) fireT -= dt; if (laserT > 0) laserT -= dt;
-        pad.w += ((wideT > 0 ? 50 : 30) - pad.w) * Math.min(1, dt * 12);
+        pad.w += ((wideT > 0 ? padW + 20 : padW) - pad.w) * Math.min(1, dt * 12);
         const min = WALL + pad.w / 2, max = W - WALL - pad.w / 2;
         if (I.slider !== null) pad.x += (api.clamp(WALL + I.slider * (W - 2 * WALL), min, max) - pad.x) * Math.min(1, dt * 25);
         pad.x += ((I.held.right ? 1 : 0) - (I.held.left ? 1 : 0)) * 170 * dt;
@@ -204,7 +207,7 @@ Arcade.register({
           if (balls <= 0) { balls_ = [ball]; api.over(score); return; }
           api.sfx.die(); serve();
         }
-        if (!bricks.some(b => b.alive && !b.steel)) { api.sfx.win(); flash = 1; newLevel(); }
+        if (!bricks.some(b => b.alive && !b.steel)) { api.sfx.win(); flash = 1; if (D) { api.clear(); return; } newLevel(); }
       },
       draw(ctx) {
         ctx.fillStyle = '#0a0820'; ctx.fillRect(0, 0, W, H);

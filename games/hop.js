@@ -176,7 +176,8 @@ Arcade.register({
     const newWorm = () => { worm = route.worm ? { r: route.worm, x: colX(api.pick([0, 1, 2, 10, 11, 12])) } : null; hasWorm = false; };
     // rotten planks: 0 fine, 1 flashing, 2 gone
     const rot = (c) => { const t = (clock + c * 0.9) % 6; return t < 4 ? 0 : t < 5 ? 1 : 2; };
-    let level = 1, score = 0, lives = 4, best = api.best;
+    const D = api.diff, pace = D ? D.pace : 1, limit = D ? [45, 32, 22][D.tier] : 30;
+    let level = 1, score = 0, lives = D ? D.lives : 4, best = api.best;
     let nests, px, row, hop, face, timer, dead, deadT, deadWater, maxRow, holdT, msg, msgT, bug, bugT, extraGiven;
 
     function buildLanes() {
@@ -191,8 +192,8 @@ Arcade.register({
         lanes[r] = { kind, speed: speed * sp, items, spr: spr === 'croc' ? null : spr };
       }
     }
-    function respawn() { stones = []; stoneT = 1.5; hasWorm = false; px = 112; row = 13; hop = null; face = 0; timer = 30; dead = false; maxRow = 13; holdT = 0; }
-    function newLevel() { nests = [0, 0, 0, 0]; buildLanes(); newWorm(); respawn(); }
+    function respawn() { stones = []; stoneT = 1.5; hasWorm = false; px = 112; row = 13; hop = null; face = 0; timer = limit; dead = false; maxRow = 13; holdT = 0; }
+    function newLevel() { nests = D && D.tier === 0 ? (D.step < 5 ? [1, 0, 0, 1] : [0, 0, 0, 1]) : [0, 0, 0, 0]; buildLanes(); newWorm(); respawn(); }
     newLevel(); msg = 'GO!'; msgT = 1.2; bug = -1; bugT = 4; extraGiven = false;
 
     function sinkState(it, t) { // 0 up, 1 sinking (flash), 2 under
@@ -224,21 +225,21 @@ Arcade.register({
       start(n) { off = n - 1; newLevel(); if (route.note) { msg = route.note; msgT = 2.5; } },
       get dbg() { return { lanes, row, px, nests, dead, route, stones, worm, rows: route.rows, put(r, x) { row = r; px = x; hop = null; dead = false; }, goto(n) { level = n; newLevel(); } }; },
       update(dt) {
-        clock += dt;
+        clock += dt * pace;
         if (msgT > 0) msgT -= dt;
         for (const r in lanes) {
           const ln = lanes[r];
           if (ln.kind === 'train') {
             const it = ln.items[0];
             if (ln.wait > 0) {
-              const was = Math.ceil(ln.wait * 4); ln.wait -= dt;
+              const was = Math.ceil(ln.wait * 4); ln.wait -= dt * pace;
               if (ln.wait < 1.6 && Math.ceil(ln.wait * 4) !== was) api.sfx.bell(was % 2);
               if (ln.wait <= 0) { it.x = -it.len; api.sfx.horn(); }
-            } else { it.x += ln.speed * dt; if (it.x > W) { it.x = -999; ln.wait = api.rnd(4, 7); } }
+            } else { it.x += ln.speed * dt * pace; if (it.x > W) { it.x = -999; ln.wait = api.rnd(4, 7); } }
             continue;
           }
           for (const it of ln.items) {
-            it.x += ln.speed * dt;
+            it.x += ln.speed * dt * pace;
             if (ln.speed > 0 && it.x > W + 16) it.x -= P;
             if (ln.speed < 0 && it.x + it.len < -16) it.x += P;
           }
@@ -246,13 +247,13 @@ Arcade.register({
         bugT -= dt; if (bugT <= 0) { bug = bug < 0 ? api.irnd(0, 3) : -1; if (nests[bug] === 1) bug = -1; bugT = bug < 0 ? api.rnd(3, 6) : 4; }
 
         if (route.hail && !dead) { // stones fall where their shadows are
-          stoneT -= dt;
+          stoneT -= dt * pace;
           if (stoneT <= 0) {
             stoneT = Math.max(0.28, 0.6 - level * 0.04);
             const near = Math.random() < 0.4, r = near ? api.clamp(row - api.irnd(0, 2), 2, 12) : api.irnd(2, 12), c = near ? col(px + api.irnd(-1, 1) * 16) : api.irnd(0, 12);
             if (!(lanes[r] && lanes[r].mask[c] === '#')) stones.push({ r, x: colX(c), t: 1.2 });
           }
-          for (const s of stones) { const was = s.t; s.t -= dt; if (was > 0 && s.t <= 0) { api.sfx.thud(); api.fx.hit(s.x, s.r * T + 8, ['#b8b8c8', '#7a7a88'], { n: 8, noPop: true }); if (!hop && row === s.r && Math.abs(px - s.x) < 10) die(); } }
+          for (const s of stones) { const was = s.t; s.t -= dt * pace; if (was > 0 && s.t <= 0) { api.sfx.thud(); api.fx.hit(s.x, s.r * T + 8, ['#b8b8c8', '#7a7a88'], { n: 8, noPop: true }); if (!hop && row === s.r && Math.abs(px - s.x) < 10) die(); } }
           for (let i = stones.length - 1; i >= 0; i--) if (stones[i].t < -0.3) stones.splice(i, 1);
         }
         if (dead) {
@@ -281,7 +282,7 @@ Arcade.register({
         }
         if (hop) {
           hop.t += dt / 0.11;
-          if (lanes[hop.r0] && (lanes[hop.r0].kind === 'log' || lanes[hop.r0].kind === 'pad')) { hop.x0 += lanes[hop.r0].speed * dt; hop.x1 += lanes[hop.r0].speed * dt; }
+          if (lanes[hop.r0] && (lanes[hop.r0].kind === 'log' || lanes[hop.r0].kind === 'pad')) { hop.x0 += lanes[hop.r0].speed * dt * pace; hop.x1 += lanes[hop.r0].speed * dt * pace; }
           if (hop.t >= 1) {
             px = hop.x1; row = hop.r1; hop = null;
             if (lanes[row] && (lanes[row].kind === 'plank' || lanes[row].kind === 'rock')) px = colX(col(px));
@@ -293,7 +294,7 @@ Arcade.register({
               nests[i] = 1; addScore(50 + Math.floor(timer * 2) * 10); newWorm();
               if (bug === i) { addScore(200); bug = -1; msg = 'BUG +200'; msgT = 1; }
               api.sfx.chirp(); api.sfx.coin(); api.fx.hit(NX[i], 26, ['#ffd23b', '#6bff9a'], { big: true });
-              if (nests.every(n => n)) { addScore(1000); level++; api.sfx.win(); newLevel(); msg = 'LEVEL ' + level + '  ' + route.name; msgT = 2.5; }
+              if (nests.every(n => n)) { addScore(1000); if (D) { api.clear(); return; } level++; api.sfx.win(); newLevel(); msg = 'LEVEL ' + level + '  ' + route.name; msgT = 2.5; }
               else respawn();
               return;
             }
@@ -310,7 +311,7 @@ Arcade.register({
         } else if (ln) {
           const p = platformAt(row, px);
           if (!p) { die(true); return; }
-          px += p.speed * dt;
+          px += p.speed * dt * pace;
           if (px < 2 || px > W - 2) die(true);
         }
       },
@@ -384,7 +385,7 @@ Arcade.register({
         api.text(ctx, 'HI-SCORE', W / 2 + 20, 0, '#ff3b3b', 8, 'center'); api.text(ctx, api.pad(Math.max(best, score), 5), W / 2 + 20, 9, '#ffffff', 8, 'center');
         for (let i = 0; i < lives - 1; i++) api.spr(ctx, chickA, 3 + i * 13, 14 * T + 2);
         api.text(ctx, 'LV' + level, W - 4, 0, '#3bc8ff', 8, 'right');
-        const tw = Math.max(0, timer / 30) * 90;
+        const tw = Math.max(0, timer / limit) * 90;
         ctx.fillStyle = timer < 8 ? '#ff3b3b' : '#4cff6b'; ctx.fillRect(W - 34 - tw, 14 * T + 5, tw, 6);
         api.text(ctx, 'TIME', W - 4, 14 * T + 4, '#ffd23b', 8, 'right');
         if (msgT > 0) { ctx.fillStyle = '#000'; ctx.fillRect(12, 7 * T + 2, 200, T - 4); api.text(ctx, msg, 112, 7 * T + 4, '#ffd23b', 8, 'center'); }

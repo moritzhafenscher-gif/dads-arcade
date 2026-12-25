@@ -60,7 +60,11 @@ Arcade.register({
     const CATS = [catSpr('#ff9a3c', '#c8641a', '#ffc890'), catSpr('#9a9ab4', '#62627a', '#ff9ab0'), catSpr('#4a4466', '#2c2840', '#ff8ab0'), catSpr('#f2e0b8', '#b89a68', '#a0704a', '#6ad8ff')];
     const SCARED = catSpr('#7ae0b0', '#3a9a78', '#c8fff0', '#ffffff'), BLINK = catSpr('#ffffff', '#c8c8d8', '#ffc0c0', '#ff3b3b');
     const cheese = api.sprite(['......OO', '....OOyO', '..OOyydO', 'OOyyyyyO', 'OyydyyyO', 'OyyyyydO', 'OOOOOOOO'], { O: '#7a4a00', y: '#ffd83a', d: '#c8900a' });
-    let score = 0, lives = 3, level = 1, best = api.best, clock = 0, extraGiven = false;
+    const D = api.diff;
+    let score = 0, lives = D ? D.lives + (D.tier === 2 ? 1 : 0) : 3, level = 1, best = api.best, clock = 0, extraGiven = false;
+    // cats: slower and fewer when easy; a touch faster than the mouse when hard
+    const catPace = D ? [0.72, 0.9, 1.0][D.tier] + D.step * [0.01, 0.01, 0.008][D.tier] : 1;
+    const catCount = D && D.tier === 0 ? (D.step < 5 ? 2 : 3) : 4;
     let dots, dotsLeft, mouse, cats, mode, modeT, modeIdx, fright, frightT, eatChain, state, stT, bonus, eaten, popups;
     const MODES = [7, 20, 7, 20, 5, 9999];
 
@@ -76,7 +80,7 @@ Arcade.register({
       jumped = false;
       mouse = { x: 13.5 + hx, y: 18 + hy, dir: [-1, 0], want: [-1, 0], mouth: 0, speed: 7.2 + level * 0.25 };
       const C = [['#ff9a3c', COLS - 3, -3], ['#9a9ab4', 2, -3], ['#4a4466', COLS - 1, ROWS + 3], ['#f2e0b8', 0, ROWS + 3]];
-      cats = C.map(([col, cx, cy], i) => ({ i, col, corner: [cx, cy], x: hx + (i === 0 ? 13.5 : 12 + i * 0.75 + 0.25), y: hy + (i === 0 ? 8 : 11), dir: [-1, 0], st: i === 0 ? 'leaveOut' : 'house', wait: [0, 2, 5, 8][i] / (1 + (level - 1) * 0.3), bob: 0, fr: false }));
+      cats = C.map(([col, cx, cy], i) => ({ i, col, corner: [cx, cy], x: hx + (i === 0 ? 13.5 : 12 + i * 0.75 + 0.25), y: hy + (i === 0 ? 8 : 11), dir: [-1, 0], st: i === 0 ? 'leaveOut' : 'house', wait: [0, 2, 5, 8][i] / (1 + (level - 1) * 0.3) * (D ? [1.6, 1, 0.3][D.tier] : 1), bob: 0, fr: false })).slice(0, catCount);
       mode = 'scatter'; modeT = MODES[0]; modeIdx = 0; fright = false; frightT = 0;
       state = 'ready'; stT = 2; bonus = null; popups = [];
     }
@@ -142,7 +146,7 @@ Arcade.register({
 
     function updateCats(dt) {
       for (const c of cats) {
-        const base = 6.8 + level * 0.3;
+        const base = (6.8 + level * 0.3) * catPace;
         if (c.st === 'house') {
           c.bob += dt * 6; c.y = 11 + hy + Math.sin(c.bob) * 0.3; c.wait -= dt;
           if (c.wait <= 0) c.st = 'leaveIn';
@@ -171,14 +175,14 @@ Arcade.register({
       get score() { return score; },
       get theme() { return info.tune; },
       start(n) { off = n - 1; newLevel(); },
-      get dbg() { return { mouse, cats, dotsLeft, dots, info, goto(n) { level = n; newLevel(); } }; },
+      get dbg() { return { mouse, cats, dotsLeft, dots, info, win() { state = 'clear'; stT = 0.05; }, goto(n) { level = n; newLevel(); } }; },
       update(dt) {
         clock += dt;
         for (const p of popups) p.t += dt; popups = popups.filter(p => p.t < 1);
         if (state === 'ready') { stT -= dt; if (stT <= 0) state = 'play'; return; }
         if (state === 'gulp') { stT -= dt; if (stT <= 0) state = 'play'; return; }
         if (state === 'dying') { stT -= dt; if (stT <= 0) { lives--; if (lives <= 0) { api.over(score); return; } resetActors(); } return; }
-        if (state === 'clear') { stT -= dt; if (stT <= 0) { level++; newLevel(); } return; }
+        if (state === 'clear') { stT -= dt; if (stT <= 0) { if (D) { api.clear(); return; } level++; newLevel(); } return; }
         const I = api.input;
         for (const k of ['up', 'down', 'left', 'right']) if (I.held[k]) mouse.want = DIRS[k].slice();
         if (mouse.want[0] === -mouse.dir[0] && mouse.want[1] === -mouse.dir[1] && (mouse.dir[0] || mouse.dir[1])) mouse.dir = mouse.want.slice();
@@ -197,7 +201,7 @@ Arcade.register({
         if (tx >= 0 && tx < COLS && dots[ty][tx] && Math.abs(mouse.x - tx) < 0.4 && Math.abs(mouse.y - ty) < 0.4) {
           const big = dots[ty][tx] === 2; dots[ty][tx] = 0; dotsLeft--; eaten++;
           if (big) {
-            addScore(50); fright = true; frightT = Math.max(1.5, 7 - level * 0.8); eatChain = 0; api.sfx.power(); api.fx.ring(mouse.x * TS + TS / 2, OY + mouse.y * TS + TS / 2, '#ffd23b', 40);
+            addScore(50); fright = true; frightT = D ? [9, 6, 3 - D.step * 0.15][D.tier] : Math.max(1.5, 7 - level * 0.8); eatChain = 0; api.sfx.power(); api.fx.ring(mouse.x * TS + TS / 2, OY + mouse.y * TS + TS / 2, '#ffd23b', 40);
             for (const c of cats) if (c.st !== 'eyes' && c.st !== 'enter') { c.fr = true; if (c.st === 'active') c.dir = [-c.dir[0], -c.dir[1]]; }
           } else { addScore(10); if (eaten % 2) api.sfx.chomp(eaten % 4 === 1); }
           if (eaten === 70 || eaten === 170) bonus = { t: 9, pts: 100 * Math.min(8, level) + 100 };

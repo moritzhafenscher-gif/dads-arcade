@@ -165,7 +165,8 @@ Arcade.register({
         x += w;
       }
     }));
-    let score = 0, lives = 3, level = 1, best = api.best;
+    const D = api.diff, pace = D ? D.pace : 1;
+    let score = 0, lives = D ? D.lives : 3, level = 1, best = api.best;
     let throwDir = 1, pl, tires, hammers, bonus, bonusT, throwT, throwAnim, dead, deadT, winT, clock = 0, msgT = 2;
 
     function reset() {
@@ -174,7 +175,8 @@ Arcade.register({
       const [sx, sg] = stage.start || [30, 0];
       pl = { x: sx, y: yAt(sg, sx), from: 0, g: sg, st: 'walk', vx: 0, vy: 0, dir: 1, lad: null, ham: 0, walkT: 0 };
       tires = []; hammers = stage.hammers.map(([x, f]) => ({ x, g: f, taken: false }));
-      bonus = Math.min(8000, 4000 + level * 1000); bonusT = 0; throwT = 1.5; throwAnim = 0; dead = false; winT = 0;
+      bonus = D ? [9000, 7000, 5500][D.tier] - (D.tier === 2 ? D.step * 100 : 0) : Math.min(8000, 4000 + level * 1000); bonusT = 0;
+      if (D && D.tier === 2) hammers = []; // hard: no hammer to hide behind throwT = 1.5; throwAnim = 0; dead = false; winT = 0;
     }
     reset();
     const tireSpeed = () => 48 + level * 8;
@@ -228,7 +230,7 @@ Arcade.register({
     function updateTires(dt) {
       throwT -= dt; if (throwAnim > 0) throwAnim -= dt;
       if (throwT <= 0) {
-        throwAnim = 0.4; throwT = Math.max(1.2, 3.0 - level * 0.25) * api.rnd(0.8, 1.3) * (free() ? 1.3 : 1);
+        throwAnim = 0.4; throwT = Math.max(1.2, 3.0 - level * 0.25) * api.rnd(0.8, 1.3) * (free() ? 1.3 : 1) * (D ? [1.35, 1, 0.75][D.tier] : 1);
         throwDir = -throwDir;
         const [bx, bg] = stage.boss || [112, 5];
         api.sfx.thud(); tires.push({ x: bx, y: yAt(bg, bx) - 5, g: bg, dir: throwDir, st: 'roll', vy: 0, scored: false, spin: 0 });
@@ -293,12 +295,12 @@ Arcade.register({
       update(dt) {
         clock += dt; if (msgT > 0) msgT -= dt;
         if (dead) { deadT -= dt; if (deadT <= 0) { lives--; if (lives <= 0) { api.over(score); return; } reset(); } return; }
-        if (winT) { winT -= dt; if (winT <= 0) { level++; msgT = 2; reset(); } return; }
+        if (winT) { winT -= dt; if (winT <= 0) { if (D) { api.clear(); return; } level++; msgT = 2; reset(); } return; }
         bonusT += dt; if (bonusT >= 2) { bonusT = 0; bonus -= 100; if (bonus > 0 && bonus <= 1000) api.sfx.tick(); if (bonus <= 0) { bonus = 0; die(); } }
         moveFloors(dt);
         updatePlayer(dt);
-        updateTires(dt);
-        updateSparks(dt);
+        updateTires(dt * pace);
+        updateSparks(dt * pace);
       },
       draw(ctx) {
         const look = (level - 1 + off) % STAGES.length;

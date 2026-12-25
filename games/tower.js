@@ -116,7 +116,9 @@ Arcade.register({
     ];
     const LIST = [];
     THEMES.forEach((th, i) => { LIST.push({ name: th.name, theme: i, ground: flat, tune: i }); if (SHAPES[i]) LIST.push(Object.assign(SHAPES[i], { tune: THEMES.length + i })); });
-    let score = 0, lives = 3, floor = 1, loop = 0, best = api.best, clock = 0, first = 0; // first: the terrace picked at the start
+    const D = api.diff, pace = D ? D.pace : 1, needKills = D ? [6, 10, 16][D.tier] : 10;
+    const rankOf = () => (D ? [1, 3, 5][D.tier] + Math.floor(D.step / 4) : Math.min(floor, 6)); // how strong the foes are
+    let score = 0, lives = D ? D.lives : 3, floor = 1, loop = 0, best = api.best, clock = 0, first = 0; // first: the terrace picked at the start
     const place = () => (floor - 1 + first) % LIST.length;
     let map = LIST[0], theme = 0, len = L, ground = [[0, L, 0]], traps = [], camY = 0, kills = 0;
     const groundAt = (x) => { const g = ground.find(s => x >= s[0] && x < s[1]); return g ? g[2] : ground[ground.length - 1][2]; };
@@ -131,11 +133,11 @@ Arcade.register({
       const sx = map.arena ? W / 2 : dir < 0 ? L - 60 : 60;
       P = { gy: groundAt(sx), safe: sx, over: false, x: sx, jy: 0, vj: 0, vx: 0, face: dir, crouch: false, att: null, inv: 1, energy: 100, streak: 0, power: 0, grab: 0, lastShake: 0, walkT: 0, walkDir: 0, walkedAt: -1 };
       foes = []; knives = []; popups = []; waves = [];
-      const bc = BOSS_COL[theme % 5], rank = Math.min(floor, 6);
+      const bc = BOSS_COL[theme % 5], rank = rankOf();
       const bx = map.arena ? (dir < 0 ? 26 : W - 26) : dir < 0 ? 46 : L - 46;
       boss = { gy: groundAt(bx), hidden: !!map.arena, x: bx, hp: 4 + rank * 2 + loop * 4, max: 4 + rank * 2 + loop * 4, st: 'idle', t: 0, h: 'high', face: -dir, active: false, col: bc, dead: 0, style: STYLES[theme], name: BOSS_NAME[theme], jy: 0, cd: 0.6, throws: 0, shown: 0, combo: 0, comboT: 0 };
       boss.move = nextMove(boss);
-      spawnT = 1.5; timeLeft = 120; state = 'intro'; stT = 2;
+      spawnT = 1.5; timeLeft = D ? [150, 120, 95][D.tier] : 120; state = 'intro'; stT = 2;
       camX = api.clamp(P.x - W / 2, 0, len - W); camY = P.gy;
     }
     startFloor();
@@ -144,14 +146,14 @@ Arcade.register({
     const screenY = (h) => GY - h + camY;
     function hurt(dmg) {
       if (P.inv > 0 || state !== 'play') return;
-      P.energy -= dmg; P.inv = 0.7; P.streak = 0; api.sfx.smack(); api.sfx.hurt(); api.vibrate(60);
+      P.energy -= dmg * (D ? [0.65, 1, 1.6][D.tier] : 1); P.inv = 0.7; P.streak = 0; api.sfx.smack(); api.sfx.hurt(); api.vibrate(60);
     }
     function spawn() {
       const front = Math.random() < 0.6, side = front ? dir : -dir;
       const x = map.arena ? (side > 0 ? W - 6 : 6) : side > 0 ? camX + W + 12 : camX - 12;
       if (!map.arena && (x < 10 || x > L - 10)) return;
       const gy = groundAt(x); if (gy === null) return;
-      const r = Math.random(), hard = Math.min(floor, 6) + loop * 2;
+      const r = Math.random(), hard = rankOf() + loop * 2;
       let type = 'grab';
       if (r < 0.18 + hard * 0.03) type = 'knife'; else if (hard >= 2 && r < 0.36 + hard * 0.03) type = 'imp';
       foes.push({ type, gy, x, jy: 0, vj: 0, face: -side, hp: type === 'knife' ? 2 : 1, st: 'walk', t: 0, speed: (type === 'grab' ? 44 : type === 'imp' ? 50 : 40) + hard * 3, dying: 0, cd: 1 });
@@ -271,7 +273,7 @@ Arcade.register({
 
     function updateBoss(dt) {
       const b = boss; if (b.dead) return;
-      if (b.hidden) { if (kills < 10) return; b.hidden = false; }
+      if (b.hidden) { if (kills < needKills) return; b.hidden = false; }
       const dx = P.x - b.x, ad = Math.abs(dx), over = high(P) - b.gy;
       if (!b.active) { if (ad < 170 && Math.abs(over) < 40) { b.active = true; b.st = 'walk'; b.shown = 2; api.sfx.gong(); api.sfx.roar(); api.sfx.seq([196, 0, 185, 0, 175], 0.12, 'sawtooth', 0.1); } return; }
       b.shown -= dt;
@@ -343,20 +345,20 @@ Arcade.register({
       get score() { return score; },
       get theme() { return map.tune; },
       start(n) { first = n - 1; startFloor(); },
-      get dbg() { return { P, foes, knives, boss, state, waves, charge, map, ground, traps, kills, win() { kills = 10; }, probe(dt, keys) { clock += dt; updatePlayer(dt, keys); return { x: P.x, gy: P.gy, jy: P.jy }; }, goto(n) { floor = n; startFloor(); state = 'play'; stT = 0; } }; },
+      get dbg() { return { P, foes, knives, boss, state, waves, charge, map, ground, traps, kills, win() { kills = 99; }, finish() { beaten(boss); }, probe(dt, keys) { clock += dt; updatePlayer(dt, keys); return { x: P.x, gy: P.gy, jy: P.jy }; }, goto(n) { floor = n; startFloor(); state = 'play'; stT = 0; } }; },
       update(dt) {
         clock += dt;
         for (const p of popups) p.t += dt; popups = popups.filter(p => p.t < 1);
         if (state === 'intro') { stT -= dt; if (stT <= 0) state = 'play'; }
         else if (state === 'dead') { stT -= dt; if (stT <= 0) { lives--; if (lives <= 0) { api.over(score); return; } startFloor(); } return; }
-        else if (state === 'clear') { stT -= dt; if (stT <= 0) { floor++; if (floor > LIST.length) { floor = 1; loop++; score += 10000; } startFloor(); } return; }
+        else if (state === 'clear') { stT -= dt; if (stT <= 0) { if (D) { api.clear(); return; } floor++; if (floor > LIST.length) { floor = 1; loop++; score += 10000; } startFloor(); } return; }
         if (state === 'play') {
           const sec = Math.ceil(timeLeft); timeLeft -= dt; if (Math.ceil(timeLeft) !== sec && timeLeft > 0 && timeLeft < 10) api.sfx.tick();
           if (timeLeft <= 0 || P.energy <= 0) { P.energy = Math.max(0, P.energy); state = 'dead'; stT = 2.2; api.sfx.die(); api.vibrate(250); return; }
-          spawnT -= dt;
-          if (spawnT <= 0 && !boss.active && foes.length < (map.arena ? 3 : 5) + loop) { spawn(); spawnT = Math.max(0.5, api.rnd(0.9, 2.1) - Math.min(floor, 6) * 0.1 - loop * 0.2); }
+          spawnT -= dt * pace;
+          if (spawnT <= 0 && !boss.active && foes.length < (map.arena ? 3 : 5) + loop) { spawn(); spawnT = Math.max(0.5, api.rnd(0.9, 2.1) - rankOf() * 0.1 - loop * 0.2); }
         }
-        updatePlayer(dt); updateFoes(dt); updateBoss(dt); updateWaves(dt);
+        updatePlayer(dt); updateFoes(dt * pace); updateBoss(dt * pace); updateWaves(dt);
         camX += (api.clamp(P.x - W / 2 + (map.arena ? 0 : dir * 30), 0, len - W) - camX) * Math.min(1, dt * 5);
         camY += (P.gy - camY) * Math.min(1, dt * 4);
       },
@@ -423,7 +425,7 @@ Arcade.register({
         ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, TOP); ctx.fillStyle = '#c8a050'; ctx.fillRect(0, TOP - 1, W, 1);
         api.text(ctx, 'SCORE ' + api.pad(score), 4, 2, '#fff'); api.text(ctx, 'BEST ' + api.pad(Math.max(score, best)), W - 4, 2, '#ffd23b', 8, 'right');
         api.text(ctx, 'YOU', 4, 12, '#35e0d0'); bar(ctx, 30, 12, P.energy / 100, '#35e0d0');
-        api.text(ctx, 'FOE', 4, 22, '#ff6b6b'); if (boss.hidden) api.text(ctx, kills + ' / 10', 30, 22, '#ffd23b'); else bar(ctx, 30, 22, boss.dead ? 0 : boss.hp / boss.max, '#ff6b6b');
+        api.text(ctx, 'FOE', 4, 22, '#ff6b6b'); if (boss.hidden) api.text(ctx, Math.min(kills, needKills) + ' / ' + needKills, 30, 22, '#ffd23b'); else bar(ctx, 30, 22, boss.dead ? 0 : boss.hp / boss.max, '#ff6b6b');
         api.text(ctx, 'TERRACE ' + (place() + 1) + '/' + LIST.length, W - 4, 12, '#ff9a3c', 8, 'right');
         api.text(ctx, 'TIME ' + Math.max(0, Math.ceil(timeLeft)), W - 4, 22, timeLeft < 20 ? '#ff3b3b' : '#9cc8ff', 8, 'right');
         for (let i = 0; i < lives - 1; i++) api.disc(ctx, 103 + i * 8, 15, 2, '#ffd23b');

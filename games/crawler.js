@@ -23,7 +23,8 @@ Arcade.register({
     const beeF = [['.ww...ww.', 'wwww.wwww', '.wwOOOww.', '.OykykyO.', 'OyykykyyO', '.OykykyO.', '..OOOOO..'], ['.........', '...O.O...', 'wwwOOOwww', 'wOykykyOw', 'OyykykyyO', '.OykykyO.', '..OOOOO..']]
       .map(r => api.sprite(r, { w: '#e0f4ff', O: '#3a2400', y: '#ffd23b', k: '#241400' }));
     const acorn = api.sprite(['...k...', '.ddddd.', 'dDdDdDd', 'ddddddd', '.ooooo.', '.olooo.', '..ooo..', '...o...'], { k: '#3a2400', d: '#7a4a1a', D: '#a8702a', o: '#d8a04a', l: '#ffe0a0' });
-    let score = 0, lives = 3, wave = 0, best = api.best, clock = 0, nextLife = 12000;
+    const D = api.diff, pace = D ? D.pace : 1;
+    let score = 0, lives = D ? D.lives : 3, wave = 0, best = api.best, clock = 0, nextLife = 12000;
     const mush = Array.from({ length: R }, () => new Array(C).fill(0));
     let segs, tickT, pl, shot, spider, spiderT, flea, booms, state, stT, remaining;
     // eight gardens: where the mushrooms grow (x 0..C-1, y 3..R-6) and the colour of the soil
@@ -74,11 +75,15 @@ Arcade.register({
       return out;
     }
     function startWave(count) {
-      const n = count || 12;
+      const n = count || (D ? [9, 13, 17][D.tier] + (D.tier === 2 ? Math.floor(D.step / 3) : 0) : 12);
       // a special garden brings its own caterpillars for every new wave
-      if (!count && bedKind.chains) { segs = bedKind.chains(); tickT = 0; remaining = segs.length; return; }
+      if (!count && bedKind.chains) {
+        segs = bedKind.chains(); if (D && D.tier === 2) for (let i = 0; i < 4; i++) segs.push(...makeChain(1, api.irnd(2, C - 3), api.pick([-1, 1])));
+        if (D && D.tier === 2) for (const s of segs) if (s.queen) s.hp = 22;
+        tickT = 0; remaining = segs.length; return;
+      }
       segs = makeChain(Math.min(n, 12), 14, 1);
-      const extra = count ? Math.max(0, n - 12) : Math.min(6, wave - 1);
+      const extra = count || D ? Math.max(0, n - 12) : Math.min(6, wave - 1);
       for (let i = 0; i < extra; i++) segs.push(...makeChain(1, api.irnd(2, C - 3), api.pick([-1, 1])));
       tickT = 0; remaining = segs.length;
     }
@@ -178,16 +183,16 @@ Arcade.register({
         }
         if (spider && Math.floor(clock * 7) !== Math.floor((clock - dt) * 7)) api.sfx.buzz();
         // caterpillar
-        tickT += dt * speed();
+        tickT += dt * speed() * pace;
         while (tickT >= 1) { tickT -= 1; tick(); }
         if (Math.floor(clock * 6) !== Math.floor((clock - dt) * 6) && segs.length) api.sfx.tone(segs.length % 2 ? 160 : 140, 0.05, 'square', 0.04);
         for (const s of segs) { const sx = (s.px + (s.x - s.px) * tickT) * T + 4, sy = (s.py + (s.y - s.py) * tickT) * T + 4; if (Math.abs(sx - pl.x) < 6 && Math.abs(sy - pl.y) < 6) { die(); return; } }
-        if (!segs.length) { addScore(0); api.sfx.win(); nextWave(); }
+        if (!segs.length) { addScore(0); api.sfx.win(); if (D) { api.clear(); return; } nextWave(); }
         // spider
-        spiderT -= dt;
+        spiderT -= dt * pace * (D && D.tier === 0 ? 0.5 : 1);
         if (!spider && spiderT <= 0) { const d = Math.random() < 0.5 ? 1 : -1; spider = { x: d > 0 ? -8 : C * T + 8, y: (ZONE - 2) * T, vx: d * api.rnd(35, 55) * (1 + wave * 0.05), vy: 70 }; }
         if (spider) {
-          spider.x += spider.vx * dt; spider.y += spider.vy * dt;
+          spider.x += spider.vx * dt * pace; spider.y += spider.vy * dt * pace;
           if (spider.y > R * T - 6) { spider.y = R * T - 6; spider.vy = -api.rnd(50, 90); }
           if (spider.y < (ZONE - 3) * T) { spider.y = (ZONE - 3) * T; spider.vy = api.rnd(50, 90); }
           if (Math.random() < dt * 0.8) spider.vy = -spider.vy;
@@ -197,12 +202,12 @@ Arcade.register({
           if (spider.x < -12 || spider.x > C * T + 12) { spider = null; spiderT = api.rnd(3, 7); }
         }
         // flea, when the bottom area runs low on mushrooms
-        if (!flea && (wave >= 2 || bedKind.storm)) {
+        if (!flea && (wave >= 2 || bedKind.storm || (D && D.tier === 2))) {
           let n = 0; for (let y = ZONE - 6; y < R; y++) for (let x = 0; x < C; x++) if (mush[y][x]) n++;
           if (bedKind.storm ? Math.random() < dt * 3 : n < 6 && Math.random() < dt * 0.5) flea = { x: api.irnd(0, C - 1) * T + 4, y: 16, v: bedKind.storm ? 90 : 110, hp: bedKind.storm ? 1 : 2 };
         }
         if (flea) {
-          const before = Math.floor(flea.y / T); flea.y += flea.v * dt; const after = Math.floor(flea.y / T);
+          const before = Math.floor(flea.y / T); flea.y += flea.v * dt * pace; const after = Math.floor(flea.y / T);
           if (after !== before && after < R - 1 && Math.random() < 0.3) { const tx = Math.floor(flea.x / T); if (!mush[after][tx]) mush[after][tx] = 4; }
           if (Math.abs(flea.x - pl.x) < 6 && Math.abs(flea.y - pl.y) < 7) { die(); return; }
           if (flea.y > R * T + 6) flea = null;

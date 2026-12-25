@@ -326,8 +326,9 @@
   // the game's own sounds also drive shake, flashes and fireworks
   const loudSfx = new Proxy(sfx, { get: (t, k) => (...args) => { if (window.Show) window.Show.heard(k, args); return t[k](...args); } });
   const quiet = new Proxy({}, { get: () => () => { } });
-  function makeApi(def, preview) {
+  function makeApi(def, preview, diff) {
     return {
+      diff: diff || null, clear: () => levelDone(), // diff is set when a level (not free play) is running
       W: def.w, H: def.h, input, sfx: preview ? quiet : loudSfx, fx: preview || !window.Show ? quiet : window.Show.fx, vibrate: preview ? () => { } : vibrate, sprite, spr: drawSpr, text, textWidth, pad, disc, line, poly, box, canvas,
       best: store.get('best_' + def.id, 0),
       rnd: (a, b) => a + Math.random() * (b - a),
@@ -353,14 +354,65 @@
       .concat(numbered('Mauer', 30).slice(10)),
     siege: ['Pyramide', 'Zangengriff', 'Block', 'Karussell', 'Zwei Trupps', 'Nachtwurm', 'Raute', 'Sturzflug', 'Schachbrett', 'Kuerbiskoenig', 'Trichter', 'Geisterstunde', 'Saeulen', 'Huepfkuerbisse', 'Stern', 'Nachtregen', 'Zangen', 'Festung'],
   };
-  function chooseMap() {
-    const id = cur.def.id, names = MAPS[id], last = store.get('map_' + id, 1);
+  // ---------------- levels: 10 easy, 10 medium, 10 hard, unlocked one after another ----------------
+  const TIERS = [{ name: 'EINFACH', col: '#6bff9a' }, { name: 'MITTEL', col: '#ffd23b' }, { name: 'SCHWER', col: '#ff3b6b' }];
+  const cleared = (id) => store.get('done_' + id, 0); // levels 1..30, counted as they are beaten
+  const mapFor = (id, level) => (level - 1) % MAPS[id].length + 1;
+  function difficulty(level) {
+    if (!level) return null;
+    const tier = Math.floor((level - 1) / 10), step = (level - 1) % 10;
+    return { tier, step, name: TIERS[tier].name + ' ' + (step + 1),
+      pace: [0.74, 1.0, 1.4][tier] + step * [0.012, 0.022, 0.034][tier], // how fast the enemy side moves
+      lives: [5, 3, step < 5 ? 2 : 1][tier] };
+  }
+  function play(level, map) {
+    cur.level = level; cur.map = map; cur.choosing = false;
+    restart(); sfx.coin();
+  }
+  function chooseMap(tab) {
+    const id = cur.def.id, names = MAPS[id], done = cleared(id);
+    // open on the difficulty you are working on
+    if (tab === undefined) tab = cur.level ? Math.floor(Math.min(29, cur.level === done ? done : cur.level - 1) / 10) : cur.map ? 3 : Math.min(2, Math.floor(done / 10));
     cur.paused = true; cur.choosing = true;
-    showOverlay(`<div class="row small"><button class="alt" id="mapBack">◀ Zurück</button></div><h2 style="color:var(--cool)">WELCHE KARTE?</h2><div class="maps${names.length > 24 ? ' many' : ''}">${names.map((n, i) => `<button class="${i + 1 === last ? '' : 'alt'}" data-n="${i + 1}"><b>${i + 1}</b>${n}</button>`).join('')}</div>`);
+    const tabs = [...TIERS.map(t => t.name), 'FREI'].map((n, i) => `<button class="${i === tab ? '' : 'alt'}" data-tab="${i}">${n}</button>`).join('');
+    let list, note, many = '';
+    if (tab < 3) {
+      list = Array.from({ length: 10 }, (_, k) => {
+        const level = tab * 10 + k + 1, locked = level > done + 1;
+        return `<button class="${level === done + 1 ? '' : 'alt'}" data-level="${level}"${locked ? ' disabled' : ''}><b>${k + 1}</b>${locked ? '🔒' : level <= done ? '★' : names[mapFor(id, level) - 1]}</button>`;
+      }).join('');
+      const have = Math.max(0, Math.min(10, done - tab * 10));
+      note = have === 10 ? 'Alle 10 geschafft!' : done < tab * 10 ? `Erst alle Level in ${TIERS[tab - 1].name} schaffen.` : `${have} von 10 geschafft. Jedes Level schaltet das nächste frei.`;
+    } else {
+      const last = store.get('map_' + id, 1);
+      list = names.map((n, i) => `<button class="${i + 1 === last ? '' : 'alt'}" data-n="${i + 1}"><b>${i + 1}</b>${n}</button>`).join('');
+      note = 'Freies Spiel: so lange du willst, ohne Freischalten.'; if (names.length > 24) many = ' many';
+    }
+    showOverlay(`<div class="row small"><button class="alt" id="mapBack">◀ Zurück</button></div><h2 style="color:${tab < 3 ? TIERS[tab].col : 'var(--cool)'}">${tab < 3 ? TIERS[tab].name : 'FREI'}</h2><div class="tabs">${tabs}</div><div class="note">${note}</div><div class="maps${many}">${list}</div>`);
     $('mapBack').onclick = () => { sfx.click(); goMenu(); };
+    $('overlay').querySelectorAll('.tabs button').forEach(b => { b.onclick = () => { sfx.click(); chooseMap(+b.dataset.tab); }; });
     $('overlay').querySelectorAll('.maps button').forEach(b => {
-      b.onclick = () => { const n = +b.dataset.n; store.set('map_' + id, n); cur.choosing = false; cur.paused = false; hideOverlay(); startOn(n); sfx.coin(); Music.play(id, cur.inst.theme || 0); };
+      b.onclick = () => {
+        if (b.dataset.level) play(+b.dataset.level, mapFor(id, +b.dataset.level));
+        else { store.set('map_' + id, +b.dataset.n); play(0, +b.dataset.n); }
+      };
     });
+  }
+  // a game calls api.clear() when the level's goal is reached
+  function levelDone() {
+    if (!cur || cur.over || !cur.level) return;
+    cur.over = true; Music.stop();
+    const id = cur.def.id, level = cur.level, inst = cur.inst, d = difficulty(level), score = inst.score || 0;
+    if (level > cleared(id)) store.set('done_' + id, level);
+    if (score > store.get('best_' + id, 0)) store.set('best_' + id, score);
+    sfx.win();
+    setTimeout(() => {
+      if (!cur || cur.inst !== inst || !cur.over) return;
+      const news = level === 30 ? '<div class="big">ALLE 30 LEVEL GESCHAFFT!</div>' : level % 10 === 0 ? `<div class="big" style="color:${TIERS[d.tier + 1].col}">${TIERS[d.tier + 1].name} IST OFFEN!</div>` : '';
+      showOverlay(`<h2 style="color:${TIERS[d.tier].col}">GESCHAFFT!</h2><div class="big">${d.name}</div><div class="note">Score ${score}</div>${news}<div class="row">${level < 30 ? '<button id="next">Nächstes Level</button>' : ''}<button class="alt" id="again">Nochmal</button></div><div class="row"><button class="alt" id="toMaps">Level-Liste</button><button class="alt" id="toMenu">Menu</button></div>`);
+      if (level < 30) $('next').onclick = () => play(level + 1, mapFor(id, level + 1));
+      $('again').onclick = restart; $('toMaps').onclick = () => chooseMap(); $('toMenu').onclick = goMenu; armOverlay();
+    }, 900);
   }
   function startOn(n) { cur.inst.start(n); cur.map = n; }
   function openGame(def, pushHash = true) {
@@ -378,19 +430,21 @@
     cur = { def, inst: null, buf: null, scan: null, paused: false, over: false };
     layout();
     restart();
-    if (pushHash) { if (MAPS[def.id]) chooseMap(); try { location.hash = 'play-' + def.id; } catch (e) { /* ignore */ } }
+    if (pushHash) { chooseMap(); try { location.hash = 'play-' + def.id; } catch (e) { /* ignore */ } }
   }
   function restart() {
     hideOverlay();
     input.taps.length = 0; input.slider = null; $('knob').style.left = '39%'; // knob starts where the paddle does
     cur.over = false; cur.paused = false;
     cur.startBest = store.get('best_' + cur.def.id, 0);
-    cur.inst = cur.def.create(makeApi(cur.def));
+    const d = difficulty(cur.level);
+    cur.inst = cur.def.create(makeApi(cur.def, false, d));
     Show.reset(cur.def.w, cur.def.h);
     Music.stop();
     if (cur.map) startOn(cur.map); // "play again" stays on the map you picked
     Music.play(cur.def.id, cur.inst.theme || 0);
     sfx.start();
+    if (d) Show.fx.shout(d.name, TIERS[d.tier].col);
   }
   function closeGame() {
     keepBest(); cur = null; pointers.clear(); recomputeTouch();
@@ -417,11 +471,11 @@
     }
     if (score > store.get(key, 0)) store.set(key, score);
     if (isNew) sfx.record(); else sfx.over();
-    const stars = medals(id, Math.max(best, score));
-    const head = `<h2>${isNew ? 'NEUER REKORD!' : 'GAME OVER'}</h2><div class="big">Score ${score}</div><div class="stars">${'★'.repeat(stars)}<i>${'★'.repeat(3 - stars)}</i></div>`;
+    const stars = Math.floor(cleared(id) / 10), d = difficulty(cur.level);
+    const head = `<h2>${isNew ? 'NEUER REKORD!' : 'GAME OVER'}</h2><div class="note">${d ? d.name + ' nicht geschafft' : 'Freies Spiel'}</div><div class="big">Score ${score}</div><div class="stars">${'★'.repeat(stars)}<i>${'★'.repeat(3 - stars)}</i></div>`;
     const result = () => {
-      showOverlay(head + tableHtml(list, mine) + '<div class="row"><button id="again">Play again</button><button class="alt" id="toMenu">Menu</button></div>');
-      $('again').onclick = restart; $('toMenu').onclick = goMenu; armOverlay();
+      showOverlay(head + tableHtml(list, mine) + '<div class="row"><button id="again">Play again</button></div><div class="row"><button class="alt" id="toMaps">Level-Liste</button><button class="alt" id="toMenu">Menu</button></div>');
+      $('again').onclick = restart; $('toMaps').onclick = () => chooseMap(); $('toMenu').onclick = goMenu; armOverlay();
     };
     if (mine < 0) { result(); return; }
     // arcade style: enter your name for the table
@@ -495,8 +549,6 @@
 
   // ---------------- menu ----------------
   const COLORS = { hop: '#6bff9a', girder: '#ffb03a', swarm: '#3bc8ff', tower: '#ff3b6b', maze: '#ffd23b', rocks: '#b47bff', shield: '#ff8a1f', crawler: '#8bff4a', bricks: '#ff6bd8', siege: '#35d8c0' };
-  const GOALS = { hop: [1000, 4000, 12000], girder: [2000, 8000, 20000], swarm: [3000, 15000, 40000], tower: [8000, 30000, 70000], maze: [2000, 8000, 20000], rocks: [2000, 10000, 30000], shield: [2000, 8000, 25000], crawler: [3000, 12000, 30000], bricks: [200, 700, 2000], siege: [500, 1500, 4000] };
-  const medals = (id, score) => (GOALS[id] || []).filter(g => score >= g).length;
   let cards = [], nextCard = 0;
   function demo(card) { // a silent copy of the game that plays behind its card
     const def = card.def; card.age = 0; card.done = false;
@@ -530,8 +582,8 @@
       const pc = document.createElement('canvas'); pc.width = 320; pc.height = 200;
       b.appendChild(pc);
       const nm = label(def.title, 2, '#fff', '#d8284f'); nm.className = 'name'; b.appendChild(nm);
-      const best = store.get('best_' + def.id, 0), stars = medals(def.id, best); total += stars;
-      b.insertAdjacentHTML('beforeend', `<div class="kinds">${MAPS[def.id].length} KARTEN</div><div class="best">BEST ${best}</div><div class="stars">${'★'.repeat(stars)}<i>${'★'.repeat(3 - stars)}</i></div>`);
+      const best = store.get('best_' + def.id, 0), done = cleared(def.id), stars = Math.floor(done / 10); total += stars; // one star per finished difficulty
+      b.insertAdjacentHTML('beforeend', `<div class="kinds">${done} / 30 LEVEL</div><div class="best">BEST ${best}</div><div class="stars">${'★'.repeat(stars)}<i>${'★'.repeat(3 - stars)}</i></div>`);
       b.onclick = () => { audio(); sfx.coin(); openGame(def); };
       list.appendChild(b);
       const buf = document.createElement('canvas'); buf.width = def.w; buf.height = def.h;
@@ -567,5 +619,7 @@
     clampX: (x, half, w) => Math.max(half, Math.min(w - half, x)),
     _open: (id) => openGame(games.find(g => g.id === id), false), // used by tests
     _cur: () => cur,
+    _input: input,
+    _level: (id, level) => { openGame(games.find(g => g.id === id), false); play(level, mapFor(id, level)); },
   };
 })();

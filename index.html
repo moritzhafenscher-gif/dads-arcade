@@ -52,6 +52,9 @@
   .card .kinds { font-size:12px; color:var(--cool); font-weight:bold; }
   #overlay .maps button { min-width:0; padding:8px 3px; font-size:12px; display:flex; flex-direction:column; align-items:center; gap:2px; }
   .maps b { font-size:22px; }
+  #overlay .tabs { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; }
+  #overlay .tabs button { min-width:0; padding:9px 9px; font-size:13px; }
+  #overlay .maps button:disabled { opacity:.38; }
   .maps.many { grid-template-columns:repeat(5, 1fr); gap:5px; }
   #overlay .maps.many button { padding:5px 1px; font-size:8px; }
   .maps.many b { font-size:16px; }
@@ -119,7 +122,7 @@
     <div id="total"></div>
     <div id="list"></div>
     <div id="menuFoot"><button class="pill" id="soundBtn">Sound: ON</button><button class="pill" id="musicBtn">Musik: ON</button></div>
-    <div class="ver">Version 2.10</div>
+    <div class="ver">Version 3.0</div>
   </div>
 
   <div id="game" hidden>

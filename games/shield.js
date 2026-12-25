@@ -67,6 +67,9 @@ Arcade.register({
     // homelands and missions take turns; "tune" keeps every land's own music
     const LIST = [];
     LANDS.forEach((l, i) => { LIST.push({ c: l.c.map(x => spot(x, GY)), b: l.b.map(x => spot(x, GY)), sky: i, tune: i }); if (SPECIALS[i]) LIST.push(Object.assign(SPECIALS[i], { sky: (i + 3) % LANDS.length, tune: LANDS.length + i })); });
+    const D = api.diff, pace = D ? D.pace : 1, need = D ? [3, 3, 4][D.tier] : 1; // villages that must survive a level
+    const blast = D ? [21, 17, 14][D.tier] : 17;
+    let fired = 0; // rockets launched: a level is never won by just watching
     let mission = LIST[0], st = {}, lands = [], bonus = 0;
     let off = 0;
     function newWave() {
@@ -74,8 +77,8 @@ Arcade.register({
       mission = LIST[(wave - 1 + off) % LIST.length]; st = {}; // every wave is defended somewhere else
       const all = mission.c || LIST[0].c, guns = mission.b || LIST[0].b;
       cities = all.map((s, i) => ({ x: s.x, y: s.y, alive: cities[i] ? cities[i].alive : true })); ours = []; blasts = [];
-      bases = guns.map(s => ({ x: s.x, y: s.y, alive: true, ammo: (mission.ammo || 14) + Math.min(6, wave - 1) })); // later waves send more meteors
-      toSpawn = mission.toSpawn !== undefined ? mission.toSpawn : 10 + wave * 2; spawnT = 1.5; state = 'play'; stT = 0; tally = null;
+      bases = guns.map(s => ({ x: s.x, y: s.y, alive: true, ammo: (mission.ammo || 14) + Math.min(6, wave - 1) + (D ? [10, 3, 1][D.tier] : 0) })); // later waves send more meteors
+      toSpawn = mission.toSpawn !== undefined ? mission.toSpawn : 10 + wave * 2; if (D) toSpawn = Math.round(toSpawn * [0.95, 1.35, 1.8][D.tier]); spawnT = 1.5; state = 'play'; stT = 0; tally = null;
       if (mission.init) mission.init();
     }
     const village = api.sprite(['.....O............', '....OrO......g....', '...OrrrO....ggg...', '..OrrrrrO..ggggg..', '.OrrrrrrrO.ggggg..', 'OOOOOOOOOOO.gtg...', '.OwwwwwwwO...t....', '.OwyywyywO.ObbbbO.', '.OwyywyywOObbbbbbO', '.OwwwwwwwOOOOOOOOO', '.OwwwddwwO.OccccO.', '.OwwwddwwO.OcyycO.', '.OwwwddwwO.OcyycO.', '.OOOOOOOOO.OOOOOO.'],
@@ -98,7 +101,7 @@ Arcade.register({
       const bouncy = mission.bounce && !delayParent, wx = bouncy ? tx + (tx < W / 2 ? -W : W) * 0.9 : tx; // bouncers aim at a mirror image of the target
       const d = Math.hypot(wx - x0, ty - y0) || 1;
       if (Math.random() < 0.35) api.sfx.whistle();
-      foes.push({ x0, y0, x: x0, y: y0, tx, ty, bouncy, vx: (wx - x0) / d * sp, vy: (ty - y0) / d * sp, split: !delayParent && !mission.from && wave >= 2 && Math.random() < 0.15 + wave * 0.03 ? api.rnd(70, 140) : 0 });
+      foes.push({ x0, y0, x: x0, y: y0, tx, ty, bouncy, vx: (wx - x0) / d * sp, vy: (ty - y0) / d * sp, split: !delayParent && !mission.from && (wave >= 2 || (D && D.tier > 0)) && Math.random() < (D && D.tier === 2 ? 0.34 : 0.15 + wave * 0.03) ? api.rnd(70, 140) : 0 });
     }
     function explode(x, y, r, ours) { blasts.push({ x, y, t: 0, r, ours }); }
 
@@ -106,34 +109,34 @@ Arcade.register({
       get score() { return score; },
       get theme() { return mission.tune; },
       start(n) { off = n - 1; wave--; cities.forEach(c => { c.alive = true; }); newWave(); },
-      get dbg() { return { foes, ours, blasts, cities, bases, state, mission, st, toSpawn }; },
+      get dbg() { return { foes, ours, blasts, cities, bases, state, mission, st, toSpawn, win() { fired++; toSpawn = 0; foes.length = 0; ours.length = 0; blasts.length = 0; mission = Object.assign({}, mission, { busy: null, step: null }); } }; },
       update(dt) {
         clock += dt;
-        if (state === 'tally') { stT -= dt; if (stT <= 0) { if (!cities.some(c => c.alive)) { api.over(score); return; } newWave(); } return; }
+        if (state === 'tally') { stT -= dt; if (stT <= 0) { const saved = cities.filter(c => c.alive).length; if (saved < (D ? need : 1) || (D && !fired)) { api.over(score); return; } if (D) { api.clear(); return; } newWave(); } return; }
         // taps
         for (const tp of api.input.taps) {
           if (!mission.from) tp.y = Math.min(tp.y, GY - 20); // a tap near the ground still fires
           const avail = bases.filter(b => b.alive && b.ammo > 0).sort((a, b) => Math.abs(a.x - tp.x) - Math.abs(b.x - tp.x));
           if (!avail.length) { api.sfx.tone(120, 0.1, 'square', 0.08); continue; }
-          const b = avail[0]; b.ammo--;
+          const b = avail[0]; b.ammo--; fired++;
           const sp = 290, y0 = b.y - 8, d = Math.hypot(tp.x - b.x, tp.y - y0) || 1;
           ours.push({ x: b.x, y: y0, x0: b.x, y0, tx: tp.x, ty: tp.y, vx: (tp.x - b.x) / d * sp, vy: (tp.y - y0) / d * sp, t: d / sp });
           api.sfx.rocket();
         }
         // spawn enemies
         if (toSpawn > 0) {
-          spawnT -= dt;
+          spawnT -= dt * pace;
           if (spawnT <= 0) {
             const n = Math.min(toSpawn, api.irnd(1, 2 + Math.floor(wave / 3)));
             for (let i = 0; i < n; i++) launchEnemy(...(mission.from ? mission.from() : [api.rnd(10, W - 10), 22])); // below the score line
             toSpawn -= n; spawnT = api.rnd(1.2, 3.2) / (1 + wave * 0.08);
           }
         }
-        if (mission.step) mission.step(dt);
-        for (const o of ours) { o.t -= dt; o.x += o.vx * dt; o.y += o.vy * dt; if (o.t <= 0) { o.done = true; explode(o.tx, o.ty, 17, true); api.sfx.firework(); } }
+        if (mission.step) mission.step(dt * pace);
+        for (const o of ours) { o.t -= dt; o.x += o.vx * dt; o.y += o.vy * dt; if (o.t <= 0) { o.done = true; explode(o.tx, o.ty, blast, true); api.sfx.firework(); } }
         ours = ours.filter(o => !o.done);
         for (const f of foes) {
-          f.x += f.vx * dt; f.y += f.vy * dt;
+          f.x += f.vx * dt * pace; f.y += f.vy * dt * pace;
           if (f.split && f.y >= f.split) { f.dead = true; const n = api.irnd(2, 3); for (let i = 0; i < n; i++) launchEnemy(f.x, f.y, true); continue; }
           if (f.bouncy && ((f.x < 3 && f.vx < 0) || (f.x > W - 3 && f.vx > 0))) { f.vx = -f.vx; f.x0 = f.x; f.y0 = f.y; api.sfx.bounce(200); }
           for (const b of blasts) { const r = blastR(b); if (r > 0 && Math.hypot(f.x - b.x, f.y - b.y) < r) { f.dead = true; if (b.ours) score += 25 * mult(); explode(f.x, f.y, 10, b.ours); api.fx.hit(f.x, f.y, ['#ff8a1f', '#ffe24a']); api.sfx.small(); break; } }
@@ -190,6 +193,7 @@ Arcade.register({
         ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(0, 0, W, 13);
         api.text(ctx, api.pad(score), 4, 3, '#ff3b3b', 9); api.text(ctx, 'HI ' + api.pad(Math.max(best, score)), W - 4, 3, '#ffd23b', 8, 'right');
         api.text(ctx, 'WAVE ' + wave + '  x' + mult(), W / 2, 14, '#3bc8ff', 7, 'center');
+        if (D && state === 'play' && clock < 3.5) api.text(ctx, 'RETTE ' + need + (need > 1 ? ' DOERFER' : ' DORF'), W / 2, 36, '#ffd23b', 9, 'center');
         if (state === 'play' && clock < 2.5 && wave === 1) api.text(ctx, 'TAP THE SKY TO FIRE', W / 2, 100, '#fff', 9, 'center');
         if (state === 'play' && mission.note && spawnT > -1 && clock - (st.born || (st.born = clock)) < 2.8) { ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fillRect(8, 110, W - 16, 26); api.text(ctx, mission.name, W / 2, 113, '#ff8a1f', 8, 'center'); api.text(ctx, mission.note, W / 2, 124, '#ffffff', 8, 'center'); }
         if (state === 'tally' && tally) {

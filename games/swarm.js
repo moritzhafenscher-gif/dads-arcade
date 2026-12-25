@@ -37,12 +37,16 @@ Arcade.register({
     const hurtBoss = [S(mantaA, HP)];
     const stars = Array.from({ length: 70 }, () => ({ x: Math.random() * W, y: Math.random() * H, v: 20 + Math.random() * 60, c: api.pick(['#fff', '#ffd23b', '#3bc8ff', '#ff6bd8', '#6bff9a']) }));
 
-    let score = 0, lives = 3, stage = 0, best = api.best, clock = 0, extra = [15000, 50000];
+    const D = api.diff, tough = D ? [0, 2, 6][D.tier] : 0; // tough: enemies behave like this many waves later
+    let score = 0, lives = D ? D.lives : 3, stage = 0, best = api.best, clock = 0, extra = [15000, 50000];
     let ship, shots, ebul, foes, booms, divT, spawnQ, stageT, deadT, sway = 0, msg = '', msgT = 0, form = 0, challenge = false, hits = 0, note = '', noteT = 0, caps = [], tripleT = 0, rapidT = 0, shield = false;
     // eight capsules: colour, shout, and how often each one turns up
     const CAPS = { T: ['#ff6ba8', 'DREIFACH!', 18], R: ['#ffd23b', 'TURBO!', 18], S: ['#3bc8ff', 'SCHUTZSCHILD!', 16], L: ['#6bff9a', 'LASER!', 14], D: ['#b47bff', 'DROHNEN!', 14], Z: ['#e8f4ff', 'ZEITLUPE!', 9], B: ['#ff5a2a', 'BOMBE!', 8], '+': ['#ff3b3b', 'EXTRALEBEN!', 3] };
     let laserT = 0, droneT = 0, slowT = 0, kills = 0;
-    function randomCap() { let r = Math.random() * Object.values(CAPS).reduce((n, c) => n + c[2], 0); return Object.keys(CAPS).find(k => (r -= CAPS[k][2]) < 0) || 'T'; }
+    function randomCap() {
+      const list = Object.entries(CAPS).filter(([k]) => !(D && D.tier === 2 && (k === '+' || k === 'B'))); // hard: no bombs, no extra lives
+      let r = Math.random() * list.reduce((n, [, c]) => n + c[2], 0); return (list.find(([, c]) => (r -= c[2]) < 0) || list[0])[0];
+    }
     function drop(e) { if (caps.length < 3) caps.push({ x: api.clamp(e.x, 10, W - 10), y: e.y, k: randomCap() }); }
     function take(k) {
       api.sfx.power(); api.fx.shout(CAPS[k][1], CAPS[k][0]);
@@ -63,7 +67,7 @@ Arcade.register({
       if (mission.onDie) mission.onDie(e);
       api.fx.hit(e.x, e.y, e.kind === 'boss' ? ['#9a5cff', '#d2b8ff'] : e.kind === 'wasp' ? ['#ff7a1f', '#ffc27a'] : ['#35e0d0', '#c8fff8'], { big: e.kind === 'boss' });
       // the third kill of a wave always brings a capsule, commanders too, the rest now and then
-      kills++; if (kills === 3 || (e.kind === 'boss' && !e.rock) || Math.random() < (e.rock ? 0.06 : 0.12)) drop(e);
+      kills++; const often = D ? [1.4, 1, 0.3][D.tier] : 1, sure = !(D && D.tier === 2); if ((sure && (kills === 3 || (e.kind === 'boss' && !e.rock))) || Math.random() < (e.rock ? 0.06 : 0.12) * often) drop(e);
     }
 
     // six missions of a different kind. foes with st 'free' move as the mission says.
@@ -190,16 +194,16 @@ Arcade.register({
     function startDive(e, lead) {
       e.dead = false;
       api.sfx.whistle();
-      e.st = 'dive'; e.a = -Math.PI / 2; e.turn = (e.x < W / 2 ? -1 : 1) * 4.2; e.dt = 0; e.shotsLeft = api.irnd(0, 1 + Math.min(2, stage >> 1)); e.lead = lead;
+      e.st = 'dive'; e.a = -Math.PI / 2; e.turn = (e.x < W / 2 ? -1 : 1) * 4.2; e.dt = 0; e.shotsLeft = api.irnd(tough > 4 ? 2 : 0, 1 + Math.min(3, (stage + tough) >> 1)); e.lead = lead;
     }
 
     return {
       get score() { return score; },
       get theme() { return mission.tune; },
       start(n) { off = n - 1; stage--; newStage(); },
-      get dbg() { return { lives, laserT, droneT, slowT, ship, foes, form, mission, st, ebul, challenge, shots, caps, take, goto(n) { stage = n - 1; newStage(); } }; },
+      get dbg() { return { win() { spawnQ.forEach(q => { q.done = true; }); foes = []; mission = { tune: mission.tune }; }, lives, laserT, droneT, slowT, ship, foes, form, mission, st, ebul, challenge, shots, caps, take, goto(n) { stage = n - 1; newStage(); } }; },
       update(dt) {
-        const real = dt, pace = slowT > 0 ? 0.45 : 1;
+        const real = dt, pace = (slowT > 0 ? 0.45 : 1) * (D ? D.pace : 1);
         clock += dt; stageT += dt * pace; sway += dt * 0.9 * pace; if (msgT > 0) msgT -= dt;
         if (laserT > 0) laserT -= dt; if (droneT > 0) droneT -= dt; if (slowT > 0) slowT -= dt;
         for (const s of stars) { s.y += s.v * dt; if (s.y > H) { s.y = 0; s.x = Math.random() * W; } }
@@ -237,7 +241,7 @@ Arcade.register({
         if (allIn && ship.alive) {
           divT -= dt;
           if (divT <= 0) {
-            divT = Math.max(0.7, 2.6 - stage * 0.25) * api.rnd(0.6, 1.3);
+            divT = Math.max(0.45, 2.6 - (stage + tough) * 0.25) * api.rnd(0.6, 1.3);
             const cand = foes.filter(e => e.st === 'form');
             if (cand.length) {
               const e = api.pick(cand); startDive(e, true);
@@ -294,8 +298,11 @@ Arcade.register({
         for (const b of booms) b.t += dt;
         booms = booms.filter(b => b.t < 0.5);
         if (!foes.length && spawnQ.every(q => q.done) && ship.alive && !(mission.busy && !challenge && mission.busy())) {
+          // a level: waiting is not enough, the missions that simply run out need hits
+          const quota = D && ['METEOR STORM', 'CROSSFIRE', 'MINEFIELD'].includes(mission.name) ? [4, 9, 15][D.tier] : 0;
+          if (kills < quota) { stage--; newStage(); note = 'NUR ' + quota + ' TREFFER ZAEHLEN!'; noteT = 3; return; }
           if (challenge) { const bonus = hits * 100 + (hits === 32 ? 3000 : 0); addScore(bonus); note = (hits === 32 ? 'PERFECT! ' : hits + ' HITS ') + bonus; noteT = 2.5; }
-          api.sfx.win(); api.sfx.warp(); newStage();
+          api.sfx.win(); api.sfx.warp(); if (D) { api.clear(); return; } newStage();
         }
         if (noteT > 0) noteT -= dt;
       },
