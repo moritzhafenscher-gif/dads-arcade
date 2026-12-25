@@ -2,7 +2,7 @@
 Arcade.register({
   id: 'tower', title: 'Dragon Tower', w: 208, h: 160,
   controls: { pad: 'four', labels: { up: 'JUMP', down: 'CROUCH' }, a: 'PUNCH', b: 'KICK', hint: 'Grabbed? Tap ◀▶ fast to break free' },
-  help: 'Sixteen terraces with mountain steps, holes, traps and an arena, each with its own fighting style. Walk to the end and beat the guardian to climb higher. Hold CROUCH to duck high stars and hit low. JUMP over low stars — tap ▶ or ◀ first to jump forward. If grabbed, tap ◀ ▶ quickly to shake free. Beat each terrace before the 120-second timer runs out.',
+  help: 'Sixteen terraces with mountain steps, holes, traps and an arena, each with its own fighting style. Walk to the end and beat the guardian to climb higher. Hold CROUCH to duck high stars and hit low. JUMP over low stars — tap ▶ or ◀ first to jump forward. If grabbed, tap ◀ ▶ quickly to shake free. Eight clean hits wake the dragon power. Beat each terrace before the timer runs out.',
   previewFrames: 150,
   create(api) {
     const W = 208, GY = 146, L = 1500, TOP = 34;
@@ -100,7 +100,7 @@ Arcade.register({
     // how each guardian fights
     const STYLES = ['staff', 'leap', 'throw', 'stomp', 'dragon', 'leap', 'stomp', 'throw', 'dragon', 'dragon'];
     const BOSS_NAME = ['STAFF MASTER', 'TIGER LEAPER', 'STAR THROWER', 'STONE FIST', 'DRAGON LORD', 'BLOSSOM DANCER', 'LAVA GIANT', 'MOON ARCHER', 'STORM MONK', 'SKY EMPEROR'];
-    const nextMove = b => (b.style === 'dragon' ? api.pick(['staff', 'leap', 'throw', 'stomp']) : b.style);
+    const nextMove = b => (b.style === 'dragon' || Math.random() < 0.4 ? api.pick(['staff', 'leap', 'throw', 'stomp']) : b.style); // never fully predictable
     const star = [api.sprite(['..s..', '..s..', 'sswss', '..s..', '..s..'], { s: '#c8d0e8', w: '#5a6078' }), api.sprite(['s...s', '.s.s.', '..w..', '.s.s.', 's...s'], { s: '#c8d0e8', w: '#5a6078' })];
 
     // The ground as stretches [from, to, height], measured from where you start; height null is a hole.
@@ -116,8 +116,9 @@ Arcade.register({
     ];
     const LIST = [];
     THEMES.forEach((th, i) => { LIST.push({ name: th.name, theme: i, ground: flat, tune: i }); if (SHAPES[i]) LIST.push(Object.assign(SHAPES[i], { tune: THEMES.length + i })); });
-    const D = api.diff, pace = D ? D.pace : 1, needKills = D ? [6, 10, 16][D.tier] : 10;
-    const rankOf = () => (D ? [1, 3, 5][D.tier] + Math.floor(D.step / 4) : Math.min(floor, 6)); // how strong the foes are
+    const D = api.diff, pace = D ? [0.82, 1.0, 1.42][D.tier] + D.step * [0.01, 0.018, 0.03][D.tier] : 1.03, needKills = D ? [8, 12, 16][D.tier] : 10;
+    const trapDmg = D && D.tier === 0 ? 10 : 14;
+    const rankOf = () => (D ? [1, 2, 5][D.tier] + Math.floor(D.step / (D.tier ? 4 : 5)) : Math.min(floor, 7)); // how strong the foes are
     let score = 0, lives = D ? D.lives : 3, floor = 1, loop = 0, best = api.best, clock = 0, first = 0; // first: the terrace picked at the start
     const place = () => (floor - 1 + first) % LIST.length;
     let map = LIST[0], theme = 0, len = L, ground = [[0, L, 0]], traps = [], camY = 0, kills = 0;
@@ -135,9 +136,9 @@ Arcade.register({
       foes = []; knives = []; popups = []; waves = [];
       const bc = BOSS_COL[theme % 5], rank = rankOf();
       const bx = map.arena ? (dir < 0 ? 26 : W - 26) : dir < 0 ? 46 : L - 46;
-      boss = { gy: groundAt(bx), hidden: !!map.arena, x: bx, hp: 4 + rank * 2 + loop * 4, max: 4 + rank * 2 + loop * 4, st: 'idle', t: 0, h: 'high', face: -dir, active: false, col: bc, dead: 0, style: STYLES[theme], name: BOSS_NAME[theme], jy: 0, cd: 0.6, throws: 0, shown: 0, combo: 0, comboT: 0 };
+      boss = { gy: groundAt(bx), hidden: !!map.arena, x: bx, hp: 7 + rank * 2 + loop * 4, max: 7 + rank * 2 + loop * 4, st: 'idle', t: 0, h: 'high', face: -dir, active: false, col: bc, dead: 0, style: STYLES[theme], name: BOSS_NAME[theme], jy: 0, cd: 0.6, throws: 0, shown: 0, combo: 0, comboT: 0 };
       boss.move = nextMove(boss);
-      spawnT = 1.5; timeLeft = D ? [150, 120, 95][D.tier] : 120; state = 'intro'; stT = 2;
+      spawnT = 1.5; timeLeft = D ? [150, 125, 105][D.tier] : 120; state = 'intro'; stT = 2;
       camX = api.clamp(P.x - W / 2, 0, len - W); camY = P.gy;
     }
     startFloor();
@@ -146,7 +147,7 @@ Arcade.register({
     const screenY = (h) => GY - h + camY;
     function hurt(dmg) {
       if (P.inv > 0 || state !== 'play') return;
-      P.energy -= dmg * (D ? [0.65, 1, 1.6][D.tier] : 1); P.inv = 0.7; P.streak = 0; api.sfx.smack(); api.sfx.hurt(); api.vibrate(60);
+      P.energy -= dmg * (D ? [0.7, 0.95, 1.5][D.tier] : 0.95); P.inv = 0.7; P.streak = 0; api.sfx.smack(); api.sfx.hurt(); api.vibrate(60);
     }
     function spawn() {
       const front = Math.random() < 0.6, side = front ? dir : -dir;
@@ -156,7 +157,7 @@ Arcade.register({
       const r = Math.random(), hard = rankOf() + loop * 2;
       let type = 'grab';
       if (r < 0.18 + hard * 0.03) type = 'knife'; else if (hard >= 2 && r < 0.36 + hard * 0.03) type = 'imp';
-      foes.push({ type, gy, x, jy: 0, vj: 0, face: -side, hp: type === 'knife' ? 2 : 1, st: 'walk', t: 0, speed: (type === 'grab' ? 44 : type === 'imp' ? 50 : 40) + hard * 3, dying: 0, cd: 1 });
+      foes.push({ type, gy, x, jy: 0, vj: 0, face: -side, hp: type === 'knife' || (type === 'grab' && Math.random() < (hard - 3) * 0.12) ? 2 : 1, st: 'walk', t: 0, speed: (type === 'grab' ? 44 : type === 'imp' ? 50 : 40) + hard * 3, dying: 0, cd: 1 });
     }
     function attackBox() { // returns {x0,x1,low,high} if active
       const a = P.att; if (!a) return null;
@@ -212,8 +213,8 @@ Arcade.register({
       }
       if (P.jy <= 0 && !P.over && groundAt(P.x - 14) === P.gy && groundAt(P.x + 14) === P.gy) P.safe = P.x;
       for (const tr of traps) {
-        if (tr.type === 'spike') { if (spikeUp(tr) === 2 && Math.abs(P.x - tr.x) < 9 && P.jy < 12) hurt(14); }
-        else if (Math.abs(P.x - bladeX(tr)) < 7 && !P.crouch && P.jy < 26) hurt(14);
+        if (tr.type === 'spike') { if (spikeUp(tr) === 2 && Math.abs(P.x - tr.x) < 9 && P.jy < 12) hurt(trapDmg); }
+        else if (Math.abs(P.x - bladeX(tr)) < 7 && !P.crouch && P.jy < 26) hurt(trapDmg);
       }
     }
     // spikes: 0 hidden, 1 about to come up, 2 up. blades swing to and fro at head height.
@@ -240,7 +241,7 @@ Arcade.register({
         } else if (f.type === 'knife') {
           f.cd -= dt;
           if (f.st === 'walk') { if (ad > 72) { walkFoe(f, f.x + f.face * f.speed * dt); f.walkT = (f.walkT || 0) + dt; } else if (ad < 56) walkFoe(f, f.x - f.face * f.speed * 0.6 * dt); if (f.cd <= 0 && ad < 110 && level < 30) { f.st = 'wind'; f.t = 0.35; f.h = Math.random() < 0.5 ? 'high' : 'low'; } }
-          else if (f.st === 'wind') { f.t -= dt; if (f.t <= 0) { knives.push({ x: f.x + f.face * 8, h: f.h, d: f.face, gy: f.gy }); f.st = 'walk'; f.cd = api.rnd(1.3, 2.2); api.sfx.swoosh(); api.sfx.zap(); } }
+          else if (f.st === 'wind') { f.t -= dt; if (f.t <= 0) { knives.push({ x: f.x + f.face * 8, h: f.h, d: f.face, gy: f.gy }); f.st = 'walk'; f.cd = api.rnd(1.15, 2.0); api.sfx.swoosh(); api.sfx.zap(); } }
         } else if (f.type === 'imp') {
           if (f.jy <= 0) { f.jy = 0; if (ad < 26 && Math.random() < 0.08) { f.vj = 150; f.vx = f.face * 70; } else { walkFoe(f, f.x + f.face * f.speed * dt); f.vj = Math.random() < 0.03 ? 80 : 0; f.vx = f.face * f.speed; } }
           f.jy += (f.vj || 0) * dt; f.vj = (f.vj || 0) - 420 * dt; if (f.jy > 0) walkFoe(f, f.x + (f.vx || 0) * dt);
@@ -278,7 +279,7 @@ Arcade.register({
       if (!b.active) { if (ad < 170 && Math.abs(over) < 40) { b.active = true; b.st = 'walk'; b.shown = 2; api.sfx.gong(); api.sfx.roar(); api.sfx.seq([196, 0, 185, 0, 175], 0.12, 'sawtooth', 0.1); } return; }
       b.shown -= dt;
       if (b.st !== 'leap') b.face = Math.sign(dx) || b.face;
-      const sp = 34 + Math.min(floor, 6) * 3 + loop * 6, quick = Math.max(0.3, 0.55 - Math.min(floor, 6) * 0.03 - loop * 0.08);
+      const rank = rankOf(), sp = 35 + rank * 4 + loop * 6, quick = Math.max(0.28, 0.58 - rank * 0.035 - loop * 0.08);
       const set = (st, t) => { b.st = st; b.t = t; };
       const walk = d => { b.x += b.face * sp * d * dt; b.walkT = (b.walkT || 0) + dt; };
       b.t -= dt; b.cd -= dt; if ((b.comboT -= dt) <= 0) b.combo = 0;
@@ -296,8 +297,8 @@ Arcade.register({
       else if (b.st === 'wind') { if (b.counter && ad > 30) walk(2.6); if (b.t <= 0) { set('swing', 0.2); api.sfx.swoosh(); } }
       else if (b.st === 'swing') {
         if (b.counter && ad > 30) walk(3);
-        if (!b.hitDone && ad < 40) { const hit = b.h === 'high' ? (!P.crouch && over < 16 && over > -20) : over < 9 && over > -14; if (hit) { b.hitDone = true; hurt(16); } }
-        if (b.t <= 0) { set('back', 0.45); b.hitDone = false; b.counter = false; }
+        if (!b.hitDone && ad < 40) { const hit = b.h === 'high' ? (!P.crouch && over < 16 && over > -20) : over < 9 && over > -14; if (hit) { b.hitDone = true; hurt(17); } }
+        if (b.t <= 0) { set('back', 0.4); b.hitDone = false; b.counter = false; }
       } else if (b.st === 'crouch') { // tiger leap: aims just in front of where you stand now
         if (b.t <= 0) { b.st = 'leap'; b.vj = 230; b.vx = (P.x - b.face * 16 - b.x) / (460 / 540); api.sfx.jump(); api.sfx.roar(); }
       } else if (b.st === 'leap') {
@@ -315,7 +316,7 @@ Arcade.register({
       if (box && (b.st === 'guard' || b.counter) && b.st !== 'stun' && b.x > box.x0 - 7 && b.x < box.x1 + 7) { P.att.done = true; api.sfx.clang(); }
       else if (box && b.st !== 'stun' && b.jy < 14 && b.x > box.x0 - 7 && b.x < box.x1 + 7) {
         P.att.done = true; b.hp--; b.jy = 0; b.counter = false; b.comboT = 1.3;
-        if (++b.combo >= 2) { b.combo = 0; set('guard', 0.4); } else set('stun', 0.3); // two hits in a row and the guardian blocks, then strikes back
+        if (++b.combo >= 2 || Math.random() < rank * 0.025) { b.combo = 0; set('guard', 0.4); } else set('stun', 0.3); // after two hits (sometimes one) the guardian blocks, then strikes back
         api.sfx.smack(); api.sfx[P.att.type === 'kick' ? 'kick' : 'punch'](); api.sfx.oof(); api.fx.hit(b.x - camX, screenY(b.gy) - 24, ['#ffd23b', '#ffffff'], { noPop: true }); charge();
         if (b.hp <= 0) beaten(b);
       }
@@ -324,10 +325,10 @@ Arcade.register({
       b.dead = 1; const pts = 2000 * floor; score += pts; pop(b.x, GY - 40, pts, b.gy); api.sfx.boom(); api.sfx.roar(); api.fx.hit(b.x - camX, screenY(b.gy) - 20, ['#ff3b6b', '#ffd23b'], { big: true, noPop: true }); api.fx.shout('K.O.!', '#ff3b6b');
       state = 'clear'; stT = 3.5; const bonus = Math.floor(timeLeft) * 20 + Math.floor(P.energy) * 10; score += bonus; P.bonus = bonus; api.sfx.win();
     }
-    // six hits without getting hurt wake the dragon: every strike then throws a wave
+    // eight hits without getting hurt wake the dragon: every strike then throws a wave
     function charge() {
       if (P.power > 0) return;
-      if (++P.streak >= 6) { P.streak = 0; P.power = 8; api.sfx.gong(); api.sfx.roar(); api.fx.shout('DRACHENKRAFT!', '#ffd23b'); }
+      if (++P.streak >= 8) { P.streak = 0; P.power = 6.5; api.sfx.gong(); api.sfx.roar(); api.fx.shout('DRACHENKRAFT!', '#ffd23b'); }
     }
     function updateWaves(dt) {
       if (P.power > 0) P.power -= dt;
@@ -356,7 +357,8 @@ Arcade.register({
           const sec = Math.ceil(timeLeft); timeLeft -= dt; if (Math.ceil(timeLeft) !== sec && timeLeft > 0 && timeLeft < 10) api.sfx.tick();
           if (timeLeft <= 0 || P.energy <= 0) { P.energy = Math.max(0, P.energy); state = 'dead'; stT = 2.2; api.sfx.die(); api.vibrate(250); return; }
           spawnT -= dt * pace;
-          if (spawnT <= 0 && !boss.active && foes.length < (map.arena ? 3 : 5) + loop) { spawn(); spawnT = Math.max(0.5, api.rnd(0.9, 2.1) - rankOf() * 0.1 - loop * 0.2); }
+          // during the fight with a strong guardian one helper keeps joining in
+          if (spawnT <= 0 && (boss.active ? rankOf() >= 5 && !boss.dead && foes.length < 1 : foes.length < (map.arena ? 3 : 5) + loop)) { spawn(); spawnT = boss.active ? 4 : Math.max(0.45, api.rnd(0.9, 2.0) - rankOf() * 0.1 - loop * 0.2); }
         }
         updatePlayer(dt); updateFoes(dt * pace); updateBoss(dt * pace); updateWaves(dt);
         camX += (api.clamp(P.x - W / 2 + (map.arena ? 0 : dir * 30), 0, len - W) - camX) * Math.min(1, dt * 5);
