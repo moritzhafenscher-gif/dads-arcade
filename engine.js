@@ -328,7 +328,8 @@
   const quiet = new Proxy({}, { get: () => () => { } });
   function makeApi(def, preview, diff) {
     return {
-      diff: diff || null, clear: () => levelDone(), // diff is set when a level (not free play) is running
+      // diff is set when a level (not free play) is running; EINFACH plays by the games' middle rules, only slower
+      diff: diff ? Object.assign({}, diff, { tier: Math.max(1, diff.tier) }) : null, clear: () => levelDone(),
       W: def.w, H: def.h, input, sfx: preview ? quiet : loudSfx, fx: preview || !window.Show ? quiet : window.Show.fx, vibrate: preview ? () => { } : vibrate, sprite, spr: drawSpr, text, textWidth, pad, disc, line, poly, box, canvas,
       best: store.get('best_' + def.id, 0),
       rnd: (a, b) => a + Math.random() * (b - a),
@@ -365,8 +366,8 @@
     if (!level) return null;
     const tier = Math.floor((level - 1) / 10), step = (level - 1) % 10;
     return { tier, step, name: TIERS[tier].name + ' ' + (step + 1),
-      pace: [0.74, 1.0, 1.4][tier] + step * [0.012, 0.022, 0.034][tier], // how fast the enemy side moves
-      lives: [5, 3, step < 5 ? 2 : 1][tier] };
+      pace: [1.05, 1.25, 1.48][tier] + step * [0.015, 0.018, 0.022][tier], // how fast the enemy side moves
+      lives: [2, step < 5 ? 2 : 1, 1][tier] };
   }
   function play(level, map) {
     cur.level = level; cur.map = map; cur.choosing = false;
