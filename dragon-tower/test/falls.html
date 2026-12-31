@@ -1,0 +1,34 @@
+<!doctype html><meta charset="utf-8"><title>falls</title><style>html,body{margin:0;background:#222;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<!-- ?embedded=1 takes the packed wasm, ?simple=1 the fall without physics, ?figure=stand the stand-in fighters. Keys in a real browser: any key = next throw. -->
+<script type="module">
+import * as THREE from 'three'; import { setupEnvironment, SUN_DIR } from '../js/env.js'; import * as R from '../js/route.js'; import { createFalls } from '../js/falls.js'; import { pathBlocks, landBlocks, TILE } from '../js/falls-ground.js'; import { createFigure } from './falls-figure.js';
+const P = new URLSearchParams(location.search), renderer = new THREE.WebGLRenderer({ antialias: true }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 3000);
+renderer.setSize(innerWidth, innerHeight); document.body.append(renderer.domElement); scene.background = new THREE.Color(0.62, 0.66, 0.72); const env = setupEnvironment(renderer, scene, { shadowRange: 16 });
+const t0 = performance.now(); if (P.has('simple')) WebAssembly.instantiate = () => Promise.reject(Error('switched off for the test')); const falls = await createFalls({ scene, camera, renderer, falls: { embedded: P.has('embedded') } }); const loadMs = performance.now() - t0;
+let make = (k, i) => createFigure(k, R.rng(i + 7)); if (P.get('figure') !== 'stand') try { const c = await (await import('../js/characters.js')).createCharacters({ scene, camera, renderer }); await c.warm?.(renderer); make = (k, i) => c.spawn(k, i); } catch (e) { console.log('no characters yet', e.message); }
+const stone = new THREE.MeshStandardMaterial({ color: 0x8d8478, roughness: 0.95, flatShading: true }), earth = new THREE.MeshStandardMaterial({ color: 0x5a5236, roughness: 1, flatShading: true });
+function floor(s0, s1) { // draws exactly the blocks that the bodies feel
+  const pos = [], land = [], put = (L, a, b, c) => { for (const p of [a, b, c]) L.push(p.x, p.y, p.z); };
+  for (const _ of pathBlocks(s0, s1, q => { for (const [a, b, c, d] of [[0, 1, 3, 2], [4, 6, 7, 5], [0, 2, 6, 4], [1, 5, 7, 3], [0, 4, 5, 1], [2, 3, 7, 6]]) { put(pos, q[a], q[b], q[c]); put(pos, q[a], q[c], q[d]); } }));
+  const m = R.at((s0 + s1) / 2), T = [Math.floor(m.x / TILE), Math.floor(m.z / TILE)]; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const _ of landBlocks(T[0] + i, T[1] + j, q => put(land, q[0], q[2], q[1])));
+  for (const [l, mat] of [[pos, stone], [land, earth]]) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(l, 3)); g.computeVertexNormals(); const o = new THREE.Mesh(g, mat); mat.side = THREE.DoubleSide; o.castShadow = o.receiveShadow = true; o.name = 'floor'; scene.add(o); }
+}
+const V = (x, y, z) => new THREE.Vector3(x, y, z), views = [];
+/** One fighter at (s, t), walking for a moment so that the pose is a real one, then thrown. Returns the view. */
+window.throwOne = (kind, s, t, vel, blow, { seed = 1, lift = 0, yaw = 0, state = 'move' } = {}) => {
+  const p = R.at(s, t), v = make(kind, seed), a = { id: seed, kind, seed, x: p.x, y: p.y + lift, z: p.z, yaw: p.heading + yaw, vx: vel.x, vy: vel.y, vz: vel.z, ground: !lift, state, t: 0.3, move: null, combat: true, guard: 0, lookX: p.x, lookY: p.y + 1.5, lookZ: p.z - 5, hp: 1, maxHp: 1, hurtX: 0, hurtZ: 0, hurtF: 0, slope: 0, stairs: false };
+  scene.add(v.object3D); if (v.pose) { v.pose(); v.object3D.position.set(a.x, a.y, a.z); v.object3D.rotation.y = a.yaw; } else for (let i = 0; i < 20; i++) { a.t += 1 / 60; v.update(1 / 60, a); }
+  views.push([v, a]); falls.start(v, a, blow); return v;
+};
+window.run = sec => { for (let i = 0; i < Math.round(sec * 60); i++) { for (const [v, a] of views) if (!v.pose) v.update(1 / 60, a); falls.update(1 / 60); } };
+window.look = (from, to) => { env.follow(to); camera.position.copy(from); camera.lookAt(to); camera.updateMatrixWorld(); renderer.render(scene, camera); return falls.stats(); };
+window.loose = (s, t, y, w = 'katana') => { const p = R.at(s, t), m = new THREE.Mesh(w === 'katana' ? new THREE.BoxGeometry(0.03, 1, 0.006) : new THREE.CylinderGeometry(0.02, 0.26, 0.16, 20), new THREE.MeshStandardMaterial({ color: w === 'katana' ? 0xb8bcc4 : 0xb39657, metalness: w === 'katana' ? 1 : 0, roughness: w === 'katana' ? 0.3 : 0.9 })); m.castShadow = true; m.position.set(p.x, p.y + y, p.z); scene.add(m); falls.looseThing(m, V(1 - 2 * Math.sin(s * 9), 2, Math.cos(s * 7) * 2)); return m; };
+Object.assign(window, { THREE, R, falls, scene, V, floor, at: R.at, views, loadMs, clearAll() { for (const [v] of views) { falls.stop(v); scene.remove(v.object3D); } views.length = 0; scene.children.filter(o => o.name === 'floor').forEach(o => scene.remove(o)); } });
+window.stage = (s0, s1) => { clearAll(); floor(s0, s1); falls.prepare((s0 + s1) / 2); falls.finish(); };
+if (!navigator.webdriver) { // to look at it by hand
+  let s = 48, n = 0; stage(35, 62); const c = V(0, 0, 0), next = () => { const d = R.at(s), k = ['ronin', 'spearman', 'shadow', 'hero', 'boss'][n % 5]; throwOne(k, 47 + (n * 3.7) % 9, ((n * 1.3) % 3) - 1.5, V(0, 0, 0), V(-d.fx, 0.3, -d.fz).multiplyScalar(2 + (n * 2.3) % 6), { seed: ++n }); }; next(); addEventListener('keydown', next); addEventListener('pointerdown', next);
+  let last = performance.now(); renderer.setAnimationLoop(t => { const dt = Math.min(0.1, (t - last) / 1000); last = t; for (const [v, a] of views) if (!v.pose) v.update(dt, a); falls.update(dt); falls.focus(views.at(-1)[0], c, dt); const p = R.at(s - 6, 0); look(V(p.x + p.rx * 1.8, p.y + 2.6, p.z + p.rz * 1.8), c); });
+}
+window.READY = true;
+</script>

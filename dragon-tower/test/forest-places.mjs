@@ -1,0 +1,6 @@
+import { growTree, MODELS, KINDS } from '../js/forest-trees.js'; import { plant, OX, OZ, QXZ, QY, Y0, SMIN, SQ } from '../js/forest-places.js'; import { locate, PARAPET_W, at, PIECES } from '../js/route.js'; import { LAKE_Y } from '../js/land-height.js'; import fs from 'node:fs';
+const M = []; for (let m = 0; m < MODELS; m++) { const { radius, top, bottom } = growTree(m); M.push({ radius, top, bottom }); }
+const f = await plant(M), kinds = [0, 0, 0, 0, 0, 0]; let min = 99, wet = 0, sun = 0; const L = [];
+for (let i = 0; i < f.n; i++) { const x = OX + f.A[4 * i] * QXZ, z = OZ + f.A[4 * i + 1] * QXZ, y = Y0 + f.A[4 * i + 2] * QY, m = f.B[4 * i] & 31, l = locate(x, z, 30); kinds[Math.floor(m / 3)]++; if (l) min = Math.min(min, l.dist - l.hw - PARAPET_W); if (y < LAKE_Y) wet++; sun += f.B[4 * i + 2] > 128; if (f.B[4 * i] & 32) L.push([KINDS[Math.floor(m / 3)], l.piece.id, l.t.toFixed(1), 'top over path', (y + M[m].top * (SMIN + (f.A[4 * i + 3] & 255) * SQ) - l.y).toFixed(1), 'size', (SMIN + (f.A[4 * i + 3] & 255) * SQ).toFixed(2)].join(' ')); }
+console.log(f.info, Object.fromEntries(KINDS.map((k, i) => [k, kinds[i]])), 'closest to the wall', min.toFixed(2), 'in the lake', wet, 'in the sun', (sun / f.n).toFixed(2)); console.log(L.join('\n'));
+fs.writeFileSync('/tmp/fo/places.bin', Buffer.concat([Buffer.from(f.A.buffer), Buffer.from(f.B.buffer)]));

@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#000}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three'; import * as E from '../js/env.js'; import * as M from '../js/materials.js'; import * as R from '../js/route.js'; import { createWall } from '../js/wall.js';
+try {
+const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setSize(innerWidth, innerHeight); document.body.append(renderer.domElement); renderer.info.autoReset = false;
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 4000), env = E.setupEnvironment(renderer, scene);
+scene.background = new THREE.Color(0.42, 0.42, 0.44);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: new THREE.Color(.09, .075, .045), roughness: 1 })); ground.receiveShadow = true; scene.add(ground);
+const ctx = { renderer, scene, camera, detail: 1, time: 0, player: new THREE.Vector3(), playerS: 0, sun: env.sun, progress() {}, materials: M };
+await M.loadMaterials({ renderer, detail: 1 }); const wall = await createWall(ctx); scene.add(wall.object3D);
+function draw() { camera.updateMatrixWorld(); const t = performance.now(); wall.update(0.016, ctx); const cpu = performance.now() - t; env.follow(ctx.player); renderer.info.reset(); renderer.render(scene, camera); return { ...wall.stats(), updateMs: +cpu.toFixed(2), draws: renderer.info.render.calls, tris: renderer.info.render.triangles }; }
+/** camera at (s, t, up) above the path looking at another (s, t, up) */
+window.view = (s, t, u, s2, t2, u2, o = {}) => { camera.fov = o.fov || 55; camera.updateProjectionMatrix(); const a = R.at(s, t), b = R.at(s2, t2); camera.position.set(a.x, R.rampY(s) + u, a.z); camera.lookAt(b.x, R.rampY(s2) + u2, b.z); ctx.player.set(b.x, b.y, b.z); if (o.player) ctx.player.copy(camera.position); ground.position.y = R.rampY(s2) - (o.ground ?? 6); wall.setDetail(o.detail ?? 1); return draw(); };
+window.hero = s => window.view(s - 3.6, 0.55, 1.7, s + 6, 0.1, 1.0, { ground: 6 });
+window.W = { wall, scene, camera, draw, ctx, R, THREE, renderer }; window.READY = true;
+} catch (e) { console.error(e.stack || e); window.FAILED = true; }
+</script>

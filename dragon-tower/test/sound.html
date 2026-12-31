@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>sound</title>
+<button id="live">start live run</button> <button id="stop">stop</button> <span id="info"></span><p>Live: the scripted 96 s. Offline: tools/sound-render.mjs</p>
+<script type="module">
+import { createSound } from '../js/sound.js'; import { script } from './sound-script.js';
+const RATE = 48000;
+/** Renders the scripted run faster than real time. parts: all | flow (no events, no music) | music | dry list of events */
+window.render = async (mode = 'all', T = 96, step = 768, without = '') => {
+  const C = new OfflineAudioContext(2, T * RATE, RATE); if (without) C[without] = () => { const g = C.createGain(); g.frequency = C.createGain().gain; g.Q = C.createGain().gain; return g; }; const snd = createSound({ context: C, mute: mode === 'music' || mode === 'flow' ? ['leaves'] : [] }); await snd.unlock(); if (mode === 'music') snd.setVolume(.8, .7); if (mode === 'flow') snd.setVolume(.8, 0);
+  if (!await snd.ready) throw new Error('worker'); const st = snd.stats(), run = script(mode === 'flow' || mode === 'music' ? () => {} : (n, e) => snd.event(n, e)); let worst = 0, sum = 0, n = 0;
+  const dt = step / RATE; for (let k = 0; k * step < T * RATE; k++) C.suspend(k * dt).then(() => { const s = run(k * dt, dt), t0 = performance.now(); snd.update(dt, s); const ms = performance.now() - t0; worst = Math.max(worst, ms); sum += ms; n++; C.resume(); });
+  const t0 = performance.now(), out = await C.startRendering(), wall = (performance.now() - t0) / 1000, a = out.getChannelData(0), b = out.getChannelData(1), pcm = new Float32Array(a.length * 2); for (let i = 0; i < a.length; i++) { pcm[2 * i] = a[i]; pcm[2 * i + 1] = b[i]; }
+  await fetch('/save?name=' + mode, { method: 'POST', body: pcm.buffer }); return { mode, seconds: T, wall, processorShare: wall / T, updateMean: sum / n, updateWorst: worst, longestReceive: st.longest, ...snd.stats() };
+};
+/** One event alone (or a list of [t, name, event]) in a place, for the spectrograms. */
+window.single = async (name, list, T = 3, state = {}) => {
+  const C = new OfflineAudioContext(2, T * RATE, RATE), snd = createSound({ context: C }); await snd.unlock(); snd.setVolume(.8, 0); await snd.ready; const l = list.slice();
+  for (let k = 0; k * 768 < T * RATE; k++) { const t = k * .016; C.suspend(t).then(() => { snd.update(.016, { listener: { x: 0, y: 1.6, z: 0, yaw: 0 }, s: 3, piece: 'start', speed: 0, ground: true, combat: 0, boss: false, hp: 1, time: 30 + t, ...state }); while (l.length && l[0][0] <= t) { const [, n, e] = l.shift(); snd.event(n, e); } C.resume(); }); }
+  const out = await C.startRendering(), a = out.getChannelData(0), b = out.getChannelData(1), pcm = new Float32Array(a.length * 2); for (let i = 0; i < a.length; i++) { pcm[2 * i] = a[i]; pcm[2 * i + 1] = b[i]; } await fetch('/save?name=' + name, { method: 'POST', body: pcm.buffer });
+};
+let snd, raf; document.getElementById('live').onclick = () => { snd = createSound(); window.snd = snd; window.contextBeforeClick = !!snd.context; snd.unlock().then(async () => { await snd.ready; const run = script((n, e) => snd.event(n, e)); let t = 0, last = performance.now(); const f = now => { const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt; snd.update(dt, run(t, dt)); document.getElementById('info').textContent = t.toFixed(1) + ' s ' + JSON.stringify(snd.stats()); raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); }); };
+document.getElementById('stop').onclick = () => { cancelAnimationFrame(raf); snd?.context.suspend(); };
+window.READY = true;
+</script>

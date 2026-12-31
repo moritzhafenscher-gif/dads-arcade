@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>towers</title><style>body{margin:0;overflow:hidden;background:#000}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three'; import * as ENV from '../js/env.js'; import * as R from '../js/route.js';
+const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setSize(innerWidth, innerHeight); document.body.append(renderer.domElement);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, .1, 4000), q = new URLSearchParams(location.search);
+const env = ENV.setupEnvironment(renderer, scene, { shadowSize: 4096, shadowRange: +q.get('sr') || 45 });
+const sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }', fragmentShader: 'varying vec3 v;' + ENV.HAZE_GLSL + 'void main(){ vec3 d = normalize(v); gl_FragColor = vec4(mix(hazeColour(d), vec3(.16,.27,.52), smoothstep(.02,.6,d.y)) , 1.); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' })); scene.add(sky);
+const M = await import('../js/materials.js'); await M.loadMaterials({ renderer, detail: 1 });
+const ctx = { renderer, scene, camera, detail: 1, time: 100, player: new THREE.Vector3(), playerS: 0, sun: env.sun, progress() {}, materials: M };
+{ // a plain stand-in for the path, so that light and height can be judged
+  const P = [], N = [], I = []; for (let s = 0; s <= R.LENGTH; s += .5) { const p = R.pieceAt(s), w = p.kind === 'tower' ? 2.4 : R.halfWidth(s) + .4, y = R.rampY(s) - .012; for (const [t, dy] of [[-w - 3, -9], [-w, 0], [w, 0], [w + 3, -9]]) { const a = R.at(Math.min(s, R.LENGTH - .01), t); P.push(a.x, y + dy, a.z); } const k = P.length / 3 - 4; if (s) for (let j = 0; j < 3; j++) I.push(k - 4 + j, k - 3 + j, k + 1 + j, k - 4 + j, k + 1 + j, k + j); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); const m = new THREE.Mesh(g, M.surface('granite', { courses: [.9, .5, .02], side: THREE.DoubleSide })); m.receiveShadow = m.castShadow = true; scene.add(m);
+}
+const { createTowers } = await import('../js/towers.js'); const T = await createTowers(ctx); scene.add(T.object3D); if (!q.has('far')) await T.ready; window.T = T; window.THREE = THREE; window.R = R; window.renderer = renderer; window.ctx = ctx;
+for (let i = 0; i < 6; i++) T.setGate(i, 1, true);
+/** eye at (s,t,h above the path), looks at (s2,t2,h2). opts: fov, player s, time */
+window.look = (s, t, h, s2, t2, h2, o = {}) => {
+  const a = R.at(s, t), b = R.at(Math.min(s2, R.LENGTH - .01), t2), b0 = R.rampY(s2); camera.fov = o.fov || 55; camera.updateProjectionMatrix(); camera.position.set(a.x, R.rampY(s) + h, a.z); camera.lookAt(b.x, b0 + h2, b.z); camera.updateMatrixWorld(true); const ps = o.ps ?? s; const p = R.at(ps, 0); ctx.player.set(p.x, p.y, p.z); ctx.playerS = ps; ctx.time = o.time || 100;
+  env.follow(o.follow ? new THREE.Vector3(...o.follow) : new THREE.Vector3((a.x + b.x) / 2, (R.rampY(s) + b0) / 2 + 4, (a.z + b.z) / 2)); sky.position.copy(camera.position); for (let i = 0; i < 8; i++) T.update(.3, ctx); renderer.info.autoReset = true; const t0 = performance.now(); renderer.render(scene, camera); renderer.getContext().finish(); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, own: T.stats(), ms: Math.round(performance.now() - t0) };
+};
+window.READY = true;
+</script>

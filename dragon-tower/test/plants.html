@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8"><title>plants</title><style>body{margin:0;overflow:hidden;background:#000}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<script type="module">
+// Test page of the plants. Boxes stand in for the finished stones; they come from the real layout.
+import * as THREE from 'three'; import * as env from '../js/env.js'; import * as R from '../js/route.js'; import * as M from '../js/masonry-layout.js'; import { landHeight, loadLand } from '../js/land-height.js'; import * as materials from '../js/materials.js'; import { createPlants } from '../js/plants.js';
+try {
+const q = new URLSearchParams(location.search), renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setSize(innerWidth, innerHeight); document.body.append(renderer.domElement);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, .05, 900), L = env.setupEnvironment(renderer, scene); if (!q.has('nosky')) { const { createSky } = await import('../js/sky.js'); const k = await createSky({ renderer, scene, camera, detail: 1, sun: env.SUN_DIR }); scene.add(k.object3D || k); window.sky = k; }
+let post = null; if (q.has('post')) { const { createPost, QUALITY } = await import('../js/post.js'); post = createPost({ renderer, scene, camera, quality: QUALITY.length - 1 }); post.setSize?.(innerWidth, innerHeight, 1); }
+await loadLand(); if (materials.loadMaterials) await materials.loadMaterials({ renderer, detail: 1 });
+const ctx = { renderer, scene, camera, detail: +(q.get('d') ?? 1), time: 20, player: new THREE.Vector3(), playerS: 0, sun: env.SUN_DIR, progress() {}, materials };
+const t0 = performance.now(), plants = await createPlants(ctx); scene.add(plants.object3D); const loadMs = performance.now() - t0;
+const mats = {}, mat = (k) => mats[k] ||= materials.surface(k, { tint: 'attr' }), built = new Map(), box = new THREE.BoxGeometry(1, 1, 1);
+function stones(c) { if (c < 0 || c >= M.CHUNKS || built.has(c)) return; const l = M.layoutChunk(c), d = l.data; for (const gr of [0, 1]) { const ix = []; for (let i = 0; i < l.count; i++) if ((d[i * 16 + 10] >= 4) == gr) ix.push(i); const g = box.clone(), tint = new Float32Array(ix.length * 4), m = new THREE.InstancedMesh(g, mat(gr ? 'granite' : 'brick'), ix.length), o = new THREE.Object3D();
+  ix.forEach((i, n) => { const a = i * 16; o.position.set(d[a], d[a + 1], d[a + 2]); o.quaternion.set(d[a + 3], d[a + 4], d[a + 5], d[a + 6]); o.scale.set(d[a + 7], d[a + 8], d[a + 9]); o.updateMatrix(); m.setMatrixAt(n, o.matrix); tint.set([d[a + 11], d[a + 12], d[a + 13], d[a + 14]], n * 4); }); g.setAttribute('aTint', new THREE.InstancedBufferAttribute(tint, 4)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); } built.set(c, 1); }
+const lp = {}; let wall = null; if (q.has('wall')) { const { createWall } = await import('../js/wall.js'); wall = await createWall(ctx); scene.add(wall.object3D); }
+if (!wall) { // the dark filling under the stones, and the ground
+  const p = [], ix = []; for (let i = 0; i < R.N; i++) { const s = i * .25; for (const t of [-1, 1]) { R.at(s, t * (R.halfWidth(s) + .2), lp); p.push(lp.x, Math.min(R.height(s, 0), R.height(Math.max(0, s - .25), 0)) - .026, lp.z); } if (i) { const b = i * 2; ix.push(b - 2, b - 1, b, b - 1, b + 1, b); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: new THREE.Color(.05, .038, .028), side: 2, roughness: 1 })); m.receiveShadow = true; scene.add(m); }
+let ground; function land(x, z) { if (ground) { scene.remove(ground); } const g = new THREE.PlaneGeometry(160, 160, 160, 160); g.rotateX(-Math.PI / 2); const a = g.attributes.position; for (let i = 0; i < a.count; i++) { a.setX(i, a.getX(i) + Math.round(x)); a.setZ(i, a.getZ(i) + Math.round(z)); a.setY(i, landHeight(a.getX(i), a.getZ(i))); } g.computeVertexNormals(); ground = new THREE.Mesh(g, materials.surface('earth')); ground.receiveShadow = true; scene.add(ground); }
+const o = {};
+/** hero at (s, t); camera at (cs, ct, height) looks at (ls, lt, height) */
+/** walk: the hero goes from s0 at v metres per second along t; draws only the last picture */
+window.walk = (s0, t, v, sec, o, dt = 1 / 30) => { for (let k = 0; k < sec / dt; k++) { ctx.time += dt; R.at(s0 + v * k * dt, t, lp); ctx.player.set(lp.x, lp.y, lp.z); ctx.playerS = s0 + v * k * dt; plants.update(dt, ctx); } return view({ ...o, s: s0 + v * sec, t, time: ctx.time, dt }); };
+window.wallObj = wall; window.view = ({ s = 5, t = 0, cs = s - 3.6, ct = .5, ch = 1.9, ls = s + 3, lt = 0, lh = .6, fov = 50, time = ctx.time, dt = 1 / 60, y0, taa = 1 }) => {
+  ctx.time = time; R.at(s, t, o); ctx.player.set(o.x, o.y, o.z); ctx.playerS = s; const by = y0 ?? R.rampY(Math.max(0, cs)); R.at(Math.max(0, cs), ct, o); camera.position.set(o.x, by + ch, o.z); R.at(ls, lt, o); camera.lookAt(o.x, R.rampY(ls) + lh, o.z); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  const c = Math.floor(s / 12); if (wall) { wall.update(dt, ctx); } else for (let i = c - 1; i <= c + 3; i++) stones(i); if (!ground || ground.userData.c !== c) { land(ctx.player.x, ctx.player.z); ground.userData.c = c; } L.follow(ctx.player, camera); plants.update(dt, ctx); window.sky?.update?.(dt, ctx); renderer.info.reset(); if (post) for (let i = 0; i < taa; i++) post.render(dt); else renderer.render(scene, camera); return { ...plants.stats(), loadMs: Math.round(loadMs), all: renderer.info.render };
+};
+window.plants = plants; window.ctx = ctx; window.scene = scene; window.THREE = THREE; window.READY = true;
+} catch (e) { console.error(e.stack); window.FAILED = true; }
+</script>

@@ -1,0 +1,38 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#888}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three'; const { setupEnvironment } = await import(location.search.includes('env=game') ? '../js/env.js' : './characters-env.js'); import * as R from '../js/route.js'; import { MOVES, KINDS } from '../js/moves.js'; import { createCharacters } from '../js/characters.js';
+const W = innerWidth, H = innerHeight, renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setSize(W, H); document.body.append(renderer.domElement);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, W / H, 0.1, 400), env = setupEnvironment(renderer, scene, { shadowSize: 2048, shadowRange: 4 });
+scene.background = new THREE.Color(0.42, 0.44, 0.48);
+// a soft sky for reflections, the same colours as the hemisphere light
+{ const s = new THREE.Scene(), g = new THREE.SphereGeometry(10, 32, 16), m = new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 d;void main(){vec3 n=normalize(d);float s=max(dot(n,normalize(vec3(-.6,.22,-.77))),0.);vec3 c=mix(vec3(.10,.08,.06),vec3(.30,.40,.62),smoothstep(-.1,.15,n.y))*1.3+vec3(1.4,.8,.4)*pow(s,6.)+vec3(6.,3.6,1.8)*pow(s,120.);gl_FragColor=vec4(c,1.);}' }); s.add(new THREE.Mesh(g, m)); scene.environment = new THREE.PMREMGenerator(renderer).fromScene(s, 0.02).texture; scene.environmentIntensity = 0.55; env.hemi.intensity *= 0.45; }
+const flat = new URLSearchParams(location.search).has('flat');
+const chars = await createCharacters({ renderer, scene, camera, ground: flat ? (x, z, y) => 0 : undefined });
+// the path as plain boxes: exact treads
+const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.3, 0.27, 0.24), roughness: 0.95 }), N = 160, floor = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, N); floor.receiveShadow = true; floor.frustumCulled = false; scene.add(floor);
+function path(s0, s1) { let n = 0; const M = new THREE.Matrix4(), q = new THREE.Quaternion(), E = new THREE.Vector3(0, 1, 0), cuts = [];
+  for (let s = s0; s < s1;) { const st = R.STEPS.find(t => s >= t.s0 - 1e-6 && s < t.s1 - 1e-6), nx = R.STEPS.find(t => t.s0 > s + 1e-6); let e = st ? st.s1 : Math.min(s + 0.5, nx ? nx.s0 : 1e9); cuts.push([s, e]); s = e; }
+  for (const [a, b] of cuts) { if (n >= N) break; const p = R.at((a + b) / 2, 0), w = 2.6; q.setFromAxisAngle(E, p.heading); M.compose(new THREE.Vector3(p.x, p.y - 0.5, p.z), q, new THREE.Vector3(w, 1, b - a)); floor.setMatrixAt(n++, M); } floor.count = n; floor.instanceMatrix.needsUpdate = true; }
+const place = (a, s, t = 0) => { const p = R.at(s, t); a.x = p.x; a.z = p.z; a.y = p.y; a.yaw = p.heading; a.s = s; return p; };
+const actor = (kind, s = 8, t = 0) => { const a = { id: 1, kind, vx: 0, vy: 0, vz: 0, ground: true, state: 'move', t: 0, move: null, combat: false, guard: 1, hp: 1, maxHp: 1, hurtX: 0, hurtZ: 0, hurtF: 0.6, slope: 0, stairs: false, seed: 1 }; const p = place(a, s, t); a.lookX = p.x + p.fx * 12; a.lookZ = p.z + p.fz * 12; a.lookY = p.y + 1.5; return a; };
+// one run of a figure: script = [[seconds, fields]], step 1/60; returns the actor
+function play(view, a, secs, fields = {}, dt = 1 / 60, each) { Object.assign(a, fields); if (fields.state && fields.t === undefined) a.t = 0; const n = Math.round(secs / dt); for (let i = 0; i < n; i++) { const sp = a.speed || 0; if (sp) { const p = R.at(a.s, 0), q = R.at(a.s + sp * dt, 0); a.vx = p.fx * sp; a.vz = p.fz * sp; a.vy = 0; a.slope = (R.rampY(a.s + 0.6 * Math.sign(sp)) - R.rampY(a.s)) / 0.6; a.s += sp * dt; place(a, a.s); a.lookX = q.x + q.fx * 12; a.lookZ = q.z + q.fz * 12; a.lookY = R.rampY(a.s + 12) + 1.5; } else if (!a.free) a.vx = a.vz = 0; a.t += dt; view.update(dt, a); each && each(i * dt); } return a; }
+const T = window.T = { THREE, R, MOVES, KINDS, chars, scene, camera, renderer, env, path, actor, play, floor, views: [] };
+T.clear = () => { for (const v of T.views) v.dispose(); T.views = []; };
+T.spawn = (kind, seed = 1) => { const v = chars.spawn(kind, seed); scene.add(v.object3D); T.views.push(v); return v; };
+T.look = (a, dist, ang, h = 1.25, ty = 0.95, fov = 38) => { camera.fov = fov; camera.updateProjectionMatrix(); const y = a.yaw + ang; camera.position.set(a.x + Math.sin(y) * dist, a.y + h, a.z + Math.cos(y) * dist); camera.lookAt(a.x, a.y + ty, a.z); env.follow(new THREE.Vector3(a.x, a.y, a.z)); };
+T.shot = () => renderer.render(scene, camera);
+/** Contact sheet: cells = [{setup()}], drawn into tiles. */
+T.sheet = (cols, rows, cells) => { renderer.setScissorTest(true); const w = W / cols, h = H / rows; cells.forEach((c, i) => { c(w / h); const x = (i % cols) * w, y = H - (Math.floor(i / cols) + 1) * h; renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.render(scene, camera); }); renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H); camera.aspect = W / H; camera.updateProjectionMatrix(); };
+T.ready = kind => chars.ready ? chars.ready(kind) : null;
+/** Attack sheet: n moments of a move, from an angle. */
+T.moveSheet = (kind, name, n = 8, angs = [0.35, 1.35], state = {}) => { T.clear(); const v = T.spawn(kind), m = name && MOVES[name], dur = m ? m.wind + m.active + m.recover : state.dur, cells = []; path(2, 18); const big = KINDS[kind].h / 1.75, long = KINDS[kind].weapon === 'yari' ? 1.3 : 1;
+  for (const ang of angs) { const a = actor(kind, 8); a.combat = true; let first = true; for (let i = 0; i < n; i++) cells.push(() => { if (first) { v.poser.reset(); play(v, a, 0.8, { state: 'move', move: null }); a.state = state.state || 'attack'; Object.assign(a, state); a.move = m || null; a.t = 0; first = false; } const t = dur * (i + 0.5) / n; const vs = m && m.step ? m.step / (m.wind * 0.4 + m.active) : 0;
+    while (a.t < t) { const f = R.at(a.s, 0), mv = m && a.t > m.wind * 0.6 && a.t < m.wind + m.active; a.free = true; if (mv) { a.s += vs / 120; const p = R.at(a.s, 0); a.x = p.x; a.y = p.y; a.z = p.z; } a.vx = mv ? f.fx * vs : state.vx || 0; a.vz = mv ? f.fz * vs : state.vz || 0; if (state.vx || state.vz) { a.x += a.vx / 120; a.z += a.vz / 120; } a.t += 1 / 120; v.update(1 / 120, a); }
+    T.look(a, 4.4 * big * long, ang, 1.3 * big, 0.95 * big); }); }
+  T.sheet(n, angs.length, cells); return dur; };
+/** Walking or running along the path from s0. */
+T.gaitSheet = (kind, s0, speed, n = 8, angs = [0.3, 1.45], over = {}, cycle = 0.75) => { T.clear(); const v = T.spawn(kind), cells = []; path(s0 - 6, s0 + 14); for (const ang of angs) { const a = actor(kind, s0); Object.assign(a, over); let f = true; for (let i = 0; i < n; i++) cells.push(() => { if (f) { v.poser.reset(); f = false; play(v, a, 1.2, { speed, state: 'move' }); } play(v, a, cycle / n, { t: 1 }); T.look(a, 4, ang, 1.4); }); } T.sheet(n, angs.length, cells); };
+if (chars.loaded) await chars.loaded; window.READY = true;
+</script>

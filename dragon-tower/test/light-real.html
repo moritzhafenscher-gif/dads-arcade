@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><title>light, real parts</title><style>body{margin:0;background:#000}canvas{display:block;width:100vw;height:100vh}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script><script type="module">
+// All parts that exist so far, lit and developed as in the game. ?parts=land,wall,...  view(s, t, height, lookS, lookT, lookUp, {q, n, walk})
+import * as THREE from 'three'; import { setupEnvironment } from '../js/env.js'; import { createSky } from '../js/sky.js'; import { createPost } from '../js/post.js'; import { at, rampY } from '../js/route.js';
+const par = new URLSearchParams(location.search), renderer = new THREE.WebGLRenderer({ antialias: false }); document.body.append(renderer.domElement); renderer.setSize(innerWidth, innerHeight);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.15, 9000), env = setupEnvironment(renderer, scene);
+const ctx = { renderer, scene, camera, detail: +(par.get('d') ?? 1), time: 10, player: new THREE.Vector3(), playerS: 20, sun: env.sun, progress() {} }, parts = [];
+const names = { land: 'createLand', wall: 'createWall', towers: 'createTowers', forest: 'createForest', plants: 'createPlants' };
+try { ctx.materials = await import('../js/materials.js'); await ctx.materials.loadMaterials?.({ renderer, detail: 1 }); } catch (e) { console.log('materials:', e.message); }
+const sky = await createSky(ctx); scene.add(sky.object3D); await sky.landShade; parts.push(sky);
+at(20, 0, ctx.player);
+for (const k of (par.get('parts') ?? 'land,wall,towers,forest,plants').split(',')) { const t = performance.now(); try { const p = await (await import(`../js/${k}.js`))[names[k]](ctx); scene.add(p.object3D); parts.push(p); console.log(k, 'ms', performance.now() - t | 0); } catch (e) { console.log(k, 'missing:', e.message.slice(0, 200)); } }
+const post = createPost({ renderer, scene, camera, quality: +(par.get('q') ?? 11) }); post.setSize(innerWidth, innerHeight, 1); const o = {};
+window.view = async (s, t, h, ls, lt, lu, { q, n = 10, walk = 0, settle = 25 } = {}) => {
+  if (q !== undefined) post.setQuality(q); const put = s => { at(s, t, o); ctx.player.set(o.x, o.y, o.z); ctx.playerS = s; camera.position.set(o.x, rampY(s) + h, o.z); at(ls, lt, o); camera.lookAt(o.x, rampY(ls) + lu, o.z); camera.updateMatrixWorld(); };
+  put(s); for (let i = 0; i < settle; i++) { for (const p of parts) p.update?.(0.016, ctx); await new Promise(r => setTimeout(r, 60)); }
+  post.cut(); const cpu = []; for (let i = 0; i < n; i++) { if (walk) put(s + walk * i); ctx.time += 1 / 60; for (const p of parts) p.update?.(1 / 60, ctx); env.follow(ctx.player, camera); const a = performance.now(); post.render(1 / 60); cpu.push(performance.now() - a | 0); }
+  return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, err: renderer.getContext().getError(), js: cpu.slice(-4) }; };
+Object.assign(window, { THREE, scene, camera, post, env, ctx, parts, renderer }); window.READY = true;
+</script>
