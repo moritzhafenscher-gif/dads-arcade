@@ -70,7 +70,7 @@ export async function createTowers(ctx) {
 
   const v = new THREE.Vector3();
   function choose() { // near or far copy, with a margin so that it does not flip back and forth
-    const cam = ctx.camera.getWorldPosition(v), k = .55 + .45 * detail;
+    const cam = ctx.camera.getWorldPosition(v), k = .35 + .65 * detail;
     for (const g of Object.values(groups)) {
       const u = g.userData, d = Math.hypot(g.position.x - cam.x, g.position.z - cam.z), keep = g.name === 'keep', R = (keep ? 118 : u.court ? 90 : 66) * k * (u.on ? 1.08 : 1); u.on = d < R && !!u.near;
       if (u.near) u.near.visible = u.on; if (u.far) u.far.visible = !u.on;

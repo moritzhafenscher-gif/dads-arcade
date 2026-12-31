@@ -143,11 +143,11 @@ export async function createWall(ctx) {
   const laidMs = performance.now() - t0;
 
   const p = new THREE.Vector3(); let seen = 0, tris = 0;
-  function setDetail(d) { detail = d; uFar.value = 26 + 28 * d; }
+  function setDetail(d) { detail = d; uFar.value = 15 + 39 * d; }
   setDetail(detail);
   return { object3D, setDetail,
     update(dt, c) { // which chunks show stones, and how fine
-      const cam = (c || ctx).camera, far = uFar.value, k = 0.45 + 0.55 * detail; p.setFromMatrixPosition(cam.matrixWorld); seen = 0; tris = 0;
+      const cam = (c || ctx).camera, far = uFar.value, k = 0.3 + 0.7 * detail; p.setFromMatrixPosition(cam.matrixWorld); seen = 0; tris = 0;
       for (let i = 0; i < CHUNKS; i++) { const ch = chunks[i], d = ch.box.distanceToPoint(p), lod = d < 6 * k ? 0 : d < 20 * k ? 1 : 2;
         for (const m of ch.meshes) { const u = m.userData; let on = d < far;
           if (on && u.face) { on = false; const f = ch.faces[u.face]; for (let j = 0; j < f.length && !on; j += 4) on = (p.x - f[j]) * f[j + 2] + (p.z - f[j + 1]) * f[j + 3] > -0.6; if (i === 0 || i === CHUNKS - 1) on = true; } // an outer face is only seen from outside

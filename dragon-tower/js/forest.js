@@ -287,7 +287,7 @@ export async function createForest(ctx) {
       gather(Math.atan(v * camera.aspect * (1 + tilt * v * 1.2)) + 7.5 * Math.PI / 180); buildMs = performance.now() - t; builds++;
     }
   }
-  function setDetail(d) { detail = Math.min(1, Math.max(0, d)); U.uLod.value.set(10 + 14 * detail, 2.5 + 1.5 * detail, 32 + 40 * detail, 4 + 3 * detail); U.uThin.value.set(220 + 480 * detail, 800 + 1200 * detail, .30 + .55 * detail); UL.uAir.value.w = .3 + .7 * detail; dirty = true; }
+  function setDetail(d) { detail = Math.min(1, Math.max(0, d)); U.uLod.value.set(6 + 18 * detail, 2 + 2 * detail, 34 + 38 * detail, 3 + 4 * detail); U.uThin.value.set(220 + 480 * detail, 800 + 1200 * detail, .30 + .55 * detail); UL.uAir.value.w = .3 + .7 * detail; dirty = true; }
   setDetail(ctx.detail ?? 1); say(1);
   const loadMs = performance.now() - T0, sum = a => a.reduce((s, l) => s + l.n, 0), tri = (a, k) => a.reduce((s, l, m) => s + l.n * (k < 2 ? geos[m][k].index.count / 3 : 2), 0);
   return { object3D, update, setDetail, uniforms: U,

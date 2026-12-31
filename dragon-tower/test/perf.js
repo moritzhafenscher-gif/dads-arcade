@@ -1,0 +1,15 @@
+// Time of the page itself (rules, figures, physics, moving parts), without drawing: the whole climb by autopilot. Lists the slowest steps and what happened in them.
+window.perf = async (secs = 260, dt = 1 / 60) => {
+  const g = window.game, r = g.post.render, log = [], all = []; const m = await import('../js/bot.js'); g.begin(); g.setBot(m.createBot(g.sim, { skill: 0.95 })); g.post.render = () => {};
+  const orig = {}, cost = {}; for (const k in g.parts) { const p = g.parts[k]; if (!p.update) continue; orig[k] = p.update; p.update = (...a) => { const t = performance.now(); orig[k].apply(p, a); const e = performance.now() - t, c = cost[k] ??= { sum: 0, max: 0 }; c.sum += e; c.max = Math.max(c.max, e); p._e = e; }; }
+  const f = g.falls, fu = f?.update, fp = f?.prepare, fs = f?.start; if (f) for (const n of ['update', 'prepare', 'start']) { const o = f[n]; f[n] = (...a) => { const t = performance.now(), v = o.apply(f, a), e = performance.now() - t, c = cost['falls.' + n] ??= { sum: 0, max: 0 }; c.sum += e; c.max = Math.max(c.max, e); return v; }; }
+  let i = 0; for (; i < secs / dt && g.sim.state !== 'won'; i++) { const foes = g.sim.foes.length, t = performance.now(); g.tick(dt); const e = performance.now() - t; all.push(e); if (e > 8) log.push([+(i * dt).toFixed(1), +e.toFixed(1), +g.sim.hero.s.toFixed(0), g.sim.foes.length - foes, Object.entries(g.parts).filter(([, p]) => p._e > 3).map(([k, p]) => k + ' ' + p._e.toFixed(1)).join()]); if (i % 60 === 0) await new Promise(q => setTimeout(q)); }
+  if (f) { f.update = fu; f.prepare = fp; f.start = fs; } for (const k in orig) g.parts[k].update = orig[k]; g.post.render = r; all.sort((a, b) => a - b); const at = u => +all[Math.min(all.length - 1, all.length * u | 0)].toFixed(2);
+  return { state: g.sim.state, secs: i * dt, mid: at(0.5), p99: at(0.99), max: at(1), cost: Object.fromEntries(Object.entries(cost).map(([k, c]) => [k, [+(c.sum / all.length).toFixed(3), +c.max.toFixed(1)]])), log: log.sort((a, b) => b[1] - a[1]).slice(0, 14) };
+};
+/** Triangles and draws of one picture by part, near picture and shadow maps apart. */
+window.count = async (s, d, q = 4) => {
+  const g = window.game, sc = g.camera && g.parts.wall.object3D.parent, I = g.renderer.info, one = () => { g.tick(0.001); return [I.render.calls, I.render.triangles]; }; g.setDetail(d); g.setQuality(q);
+  if (Math.abs(g.sim.hero.s - s) > 1) { const R = await import('../js/route.js'), p = R.at(s, 0); Object.assign(g.sim.hero, { s, x: p.x, y: p.y, z: p.z, yaw: p.heading }); } for (let i = 0; i < 3; i++) g.tick(1 / 60);
+  const envm = await import('../js/env.js'), sh = v => { envm.ENV.setShadowRate(...(v ? [1, 1, 1] : [1e9, 1e9, 1e9])); }, out = {}, names = Object.entries(g.parts).filter(([, p]) => p.object3D);
+  for (const v of [0, 1]) { sh(v); g.tick(0.001); const all = one(); out[v ? 'withShadows' : 'picture'] = all; for (const [k, p] of names) { p.object3D.visible = false; const r = one(); p.object3D.visible = true; (out[k] ??= []).push(Math.round((all[1] - r[1]) / 1000)); } } return out; };

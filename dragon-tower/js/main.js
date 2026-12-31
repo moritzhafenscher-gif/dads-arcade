@@ -21,20 +21,20 @@ import { createSound } from './sound.js';
 const par = new URLSearchParams(location.search), $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v, ease = (dt, k) => 1 - Math.exp(-dt * k), V = () => new THREE.Vector3();
 const BOT = par.has('bot'), nap = () => new Promise(r => setTimeout(r));
 const opts = { sens: 1, vol: 0.8, mus: 0.6, qual: 'auto', level: 1 }; try { Object.assign(opts, JSON.parse(localStorage.getItem('dragon-tower') || '{}')); } catch {} // only comfort: the game runs without it
-const keep = () => { try { const { sens, vol, mus, qual, level } = opts; localStorage.setItem('dragon-tower', JSON.stringify({ sens, vol, mus, qual, level })); } catch {} };
+const keep = () => { try { const { sens, vol, mus, qual, level, auto } = opts; localStorage.setItem('dragon-tower', JSON.stringify({ sens, vol, mus, qual, level, auto })); } catch {} };
 
 const canvas = $('view'), renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(56, 1, 0.12, 9000), env = setupEnvironment(renderer, scene);
-const quality0 = par.has('q') ? +par.get('q') : opts.qual === 'auto' ? 6 : +opts.qual;
+const quality0 = par.has('q') ? +par.get('q') : opts.qual === 'auto' ? clamp(Math.round(opts.auto ?? 3), 0, 11) : +opts.qual, detailOf = q => clamp((q - 1) / 9, 0, 1);
 const post = createPost({ renderer, scene, camera, quality: quality0 }), fx = createFx(), sound = createSound(), hud = createHud(camera), input = createInput(canvas, opts);
-const ctx = { renderer, scene, camera, detail: quality0 < 4 ? 0.4 : 1, time: 5, player: V(), playerS: 6, sun: env.sun, materials, progress: (n, v) => { load[n] = v; bar(); } };
+const ctx = { renderer, scene, camera, detail: Math.max(0.4, detailOf(quality0)), time: 5, player: V(), playerS: 6, sun: env.sun, materials, progress: (n, v) => { load[n] = v; bar(); } };
 const parts = {}, load = {}, NAMES = { materials: 'Cutting stone', land: 'Raising mountains', wall: 'Laying bricks', towers: 'Raising the towers', characters: 'Lacing the armour', forest: 'Growing the forest', plants: 'Sowing grass' };
 function bar() { let sum = 0; for (const n in NAMES) sum += load[n] || 0; $('load').querySelector('b').style.transform = `scaleX(${sum / Object.keys(NAMES).length})`; const n = Object.keys(NAMES).find(n => load[n] > 0 && load[n] < 1); if (n) $('load').querySelector('span').textContent = NAMES[n]; }
 
 let sim = null, bot = null, falls = null, state = 'load' /* load, menu, play, pause */, views = new Map(), left = 0, timeScale = 1;
 const cam = { yaw: 0, pitch: 0.06, dist: 3.5, y: 0, at: V(), look: V(), fov: 56, side: 0.5, lift: 1.55 }, v1 = V(), v2 = V(), v3 = V(), look = { x: 0, y: 0 }, loc = {}, P = {};
 
-function resize() { const w = innerWidth, h = innerHeight; post.setSize(w, h, Math.min(devicePixelRatio || 1, 2, Math.max(1, 2200 / w))); camera.aspect = w / h; camera.updateProjectionMatrix(); post.cut(); }
+function resize() { const w = innerWidth, h = innerHeight; post.setSize(w, h, Math.min(devicePixelRatio || 1, 2, Math.max(1, 1800 / w))); camera.aspect = w / h; camera.updateProjectionMatrix(); post.cut(); }
 addEventListener('resize', resize);
 
 // ---- loading: first only what the first view needs -------------------------------------------------------------------
@@ -47,7 +47,7 @@ async function boot() {
   const add = async (n, f) => { const t = performance.now(); const p = await f(ctx); parts[n] = p; if (p.object3D) scene.add(p.object3D); times[n] = Math.round(performance.now() - t); ctx.progress(n, 1); await nap(); return p; };
   scene.add(fx.object3D); const sky = await createSky(ctx); parts.sky = sky; scene.add(sky.object3D);
   await add('land', createLand); await Promise.all([add('wall', createWall), add('towers', createTowers), add('characters', createCharacters)]); await add('forest', createForest); await add('plants', createPlants);
-  reset(); menuCamera(0); await post.warm().catch(() => {}); times.menu = Math.round(performance.now() - T0);
+  setDetail(detailOf(quality0)); reset(); menuCamera(0); await post.warm().catch(() => {}); times.menu = Math.round(performance.now() - T0);
   state = 'menu'; last = performance.now(); if (!par.has('still')) requestAnimationFrame(t => frame(t)); $('load').hidden = true; $('start').hidden = false; document.body.classList.remove('loading'); if (!BOT) $('go').focus({ preventScroll: true });
   // after the menu: sharp pictures, the other figures, physics
   await parts.characters.loaded; await parts.characters.warm?.(renderer); await materials.sharpen(); await parts.towers.ready; falls = await (await import('./falls.js')).createFalls(ctx).catch(e => { console.warn('falls', e); return null; });
@@ -67,7 +67,7 @@ function begin() {
   $('start').hidden = true; $('pause').hidden = true; reset(); play(); hud.say('', '');
   if (BOT) import('./bot.js').then(m => { bot = m.createBot(sim, { skill: +(par.get('skill') || 0.9) }); }); else tips();
 }
-function play() { state = 'play'; document.body.classList.add('play'); $('hud').hidden = false; input.on = true; input.grab(); post.cut(); if (!par.has('mute')) sound.unlock().then(() => sound.setVolume(opts.vol, opts.mus)).catch(() => {}); last = performance.now(); }
+function play() { state = 'play'; document.body.classList.add('play'); $('hud').hidden = false; input.on = true; input.grab(); post.cut(); watch.skip = 1.5; if (!par.has('mute')) sound.unlock().then(() => sound.setVolume(opts.vol, opts.mus)).catch(() => {}); last = performance.now(); }
 function pause() { if (state !== 'play') return; state = 'pause'; input.on = false; document.exitPointerLock?.(); document.body.classList.remove('play'); $('start').hidden = true; $('pause').hidden = false; $('hud').hidden = true; $('on').focus({ preventScroll: true }); }
 opts.pause = pause;
 document.addEventListener('pointerlockchange', () => { if (!input.locked() && state === 'play' && !navigator.webdriver && input.had) pause(); input.had = input.locked(); });
@@ -75,7 +75,7 @@ addEventListener('keydown', e => { if (e.code === 'Escape' || e.code === 'KeyP')
 document.addEventListener('visibilitychange', () => { if (document.hidden && !BOT) pause(); });
 $('go').onclick = begin; $('on').onclick = play; $('retry').onclick = () => { again(); play(); }; $('quit').onclick = () => { $('pause').hidden = true; $('start').hidden = false; reset(); state = 'menu'; };
 for (const [id, k] of [['sens', 'sens'], ['vol', 'vol'], ['mus', 'mus']]) $(id).oninput = e => { opts[k] = +e.target.value; sound.setVolume(opts.vol, opts.mus); keep(); };
-$('qual').onchange = e => { opts.qual = e.target.value; keep(); if (opts.qual !== 'auto') setQuality(+opts.qual); };
+$('qual').onchange = e => { opts.qual = e.target.value; keep(); watch.less = 0; setQuality(opts.qual === 'auto' ? opts.auto ?? 3 : +opts.qual); };
 const TIPS = [[1.5, 'W A S D to walk, mouse to look'], [9, 'Left click cuts. Three clicks make a series'], [16, 'Hold right click to block. Press it just before the blow lands to parry'], [25, 'Space dodges, E drinks from the gourd']]; let tip = 0;
 function tips() { tip = 0; }
 
@@ -131,17 +131,25 @@ function menuCamera(t) { // behind the hero, the path and the tower to the right
   const a = R.at(1.6, 0, P); camera.position.set(a.x + 0.7 + Math.sin(t * 0.11) * 0.08, a.y + 1.15, a.z); camera.lookAt(a.x - 2.6 + Math.sin(t * 0.07) * 0.2, a.y + 2.3, a.z - 14); camera.fov = 50; cam.fov = 50; camera.updateProjectionMatrix(); }
 
 // ---- quality: find the brake first ---------------------------------------------------------------------------------------
-let detail = ctx.detail; const watch = { n: 0, late: 0, cpu: 0, t: 0, dts: [], q: quality0, calm: 0 };
-function setQuality(q) { watch.q = clamp(q, 0, 11); post.setQuality(watch.q); post.cut(); }
+let detail = ctx.detail; const watch = { late: 0, cpu: 0, t: 0, dts: [], q: quality0, calm: 0, skip: 1.5, less: 0, top: 11, worst: 0, mid: 0 };
+/** One number for both: how many pixels (post.js) and how many things (detail) are drawn. */
+function setQuality(q) { watch.q = clamp(q, 0, 11); post.setQuality(watch.q); post.cut(); setDetail(detailOf(watch.q) - watch.less); watch.skip = 0.5; }
 function setDetail(d) { detail = ctx.detail = clamp(d, 0, 1); for (const p of Object.values(parts)) p.setDetail?.(detail); }
 const gl = renderer.getContext(), timer = gl.getExtension('EXT_disjoint_timer_query_webgl2'), queries = []; let gpu = 0, asked = 0;
 function gpuBegin() { if (!timer || queries.length > 3 || (asked++ & 3)) return null; const q = gl.createQuery(); gl.beginQuery(timer.TIME_ELAPSED_EXT, q); return q; }
 function gpuEnd(q) { if (q) { gl.endQuery(timer.TIME_ELAPSED_EXT); queries.push(q); } while (queries.length && gl.getQueryParameter(queries[0], gl.QUERY_RESULT_AVAILABLE)) { const a = queries.shift(); if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) { const ms = gl.getQueryParameter(a, gl.QUERY_RESULT) / 1e6; gpu = gpu ? gpu + (ms - gpu) * 0.15 : ms; } gl.deleteQuery(a); } }
+const cardName = () => { const e = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).replace(/^ANGLE \(|\)$/g, '').slice(0, 60); };
 function judge(dt, cpu) {
-  watch.dts.push(dt * 1000); watch.cpu += (cpu - watch.cpu) * 0.1; watch.t += dt; if (watch.t < (state === 'play' ? 1 : 0.5) || watch.dts.length < 4) return; watch.t = 0; const a = watch.dts.sort((x, y) => x - y), mid = a[a.length >> 1]; watch.dts = []; watch.mid = mid; if (par.has('q') || opts.qual !== 'auto' || navigator.webdriver) return;
-  if (mid > 20.8) { watch.calm = 0; if (watch.cpu > 11 && detail > 0.15) setDetail(detail - 0.2); else if (watch.q > 0) setQuality(watch.q - (mid > 40 ? 3 : mid > 28 ? 2 : 1)); else setDetail(detail - 0.25); }
-  else if (state === 'menu' && !watch.top && mid < 17.6 && (gpu ? gpu < 10.5 : true) && ++watch.calm >= 2) { watch.calm = 0; if (watch.q < 11) setQuality(watch.q + 1); else watch.top = true; } // up only in the menu
+  watch.cpu += (cpu - watch.cpu) * 0.1; if (watch.skip > 0) { watch.skip -= dt; watch.dts.length = 0; watch.t = 0; return; } // building new pictures is not a sign of a slow machine
+  watch.dts.push(dt * 1000); watch.t += dt; if (watch.t < (state === 'play' ? 1 : 0.6) || watch.dts.length < 4) return; watch.t = 0; const a = watch.dts.sort((x, y) => x - y), mid = watch.mid = a[a.length >> 1]; watch.worst = a[a.length - 1]; watch.late = a.filter(x => x > 21.5).length / a.length; watch.dts = []; tell60();
+  if (par.has('q') || opts.qual !== 'auto' || navigator.webdriver && !par.has('judge')) return;
+  if (watch.late > 0.25) { watch.calm = 0;
+    if (watch.cpu > 11 && detail > 0) { watch.less += 0.2; setDetail(detail - 0.2); watch.skip = 0.5; } // the page is slow: fewer things
+    else if (watch.q > 0) { if (state === 'menu') watch.top = Math.max(0, watch.q - 2); setQuality(Math.min(state === 'menu' ? watch.top : 11, watch.q - (mid > 45 ? 4 : mid > 30 ? 3 : mid > 24 ? 2 : 1))); opts.auto = watch.q; keep(); } // the card is slow: fewer pixels and things
+  } else if (state === 'menu' && watch.q < Math.min(watch.top, timer ? 11 : 5) && watch.late < 0.06 && (timer ? gpu > 0 && gpu < 8 : true) && ++watch.calm >= 2) { watch.calm = 0; setQuality(watch.q + 1); opts.auto = watch.q; keep(); } // up only in the menu, and only where the card has time to spare: fights need more than the menu
 }
+let shown = false; function tell60() { if (!shown) return; const s = renderer.getDrawingBufferSize(new THREE.Vector2()), i = renderer.info.render; $('fps').textContent = `${Math.round(1000 / watch.mid)} fps, slowest ${Math.round(watch.worst)} ms\ncard ${gpu ? gpu.toFixed(1) + ' ms' : 'unknown'}, page ${watch.cpu.toFixed(1)} ms\nquality ${watch.q} of 11, detail ${detail.toFixed(2)}\n${s.x} x ${s.y}, ${(i.triangles / 1e6).toFixed(1)} M triangles, ${i.calls} draws\n${cardName()}`; }
+addEventListener('keydown', e => { if (e.code === 'KeyI' && !e.repeat) { shown = !shown; $('fps').hidden = !shown; $('fps').textContent = 'measuring'; } });
 
 // ---- every picture -------------------------------------------------------------------------------------------------------
 let last = 0, longest = 0, frames = 0; const listener = {}, heard = { listener };

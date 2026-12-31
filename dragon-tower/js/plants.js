@@ -10,7 +10,7 @@ import { K, KINDS, SIZE, CELL, CELLS, BOX, TEX_W } from './plants-worker.js';
 const TRAIL = 6, LOOSE = 300;
 const f = n => { const s = String(n); return /[.e]/.test(s) ? s : s + '.0'; };
 const VERT = /* glsl */`
-uniform highp usampler2D uPlants; uniform highp int uBase; uniform vec4 uReach; /* near start, near end, far end, 1 = last level */
+uniform highp usampler2D uPlants; uniform highp int uBase, uEvery; uniform vec4 uReach; /* near start, near end, far end, 1 = last level */
 uniform vec3 uEye; uniform float uPx, uLod, uKeep, uTime, uFootY; uniform vec4 uTrail[${TRAIL}]; /* x, z, push, kick */
 varying vec3 vA, vB; varying vec4 vLeaf; /* uv, 1 = has a picture, light through */ varying vec2 vShade; varying vec3 vMoss;
 #ifdef LOOSE
@@ -33,7 +33,7 @@ bool fetchPlant() {
 #ifdef LOOSE
   gRoot = aPos.xyz; gSize = aPos.w; gHue = aCol.x; gLight = aCol.y; gRnd = aCol.z; gSeed = aCol.w; gOpen = 1.; gTurn = 0.; gDist = distance(gRoot, uEye); frame(vec3(0., 1., 0.)); return gSize > 0.;
 #else
-  int i = uBase + gl_InstanceID; uvec4 d = texelFetch(uPlants, ivec2(i & ${TEX_W - 1}, i / ${TEX_W}), 0);
+  int i = (uBase + gl_InstanceID) * uEvery; uvec4 d = texelFetch(uPlants, ivec2(i & ${TEX_W - 1}, i / ${TEX_W}), 0);
   gRoot = vec3(${f(BOX.x)} + float(d.x & 1048575u) * ${f(BOX.w / 1048575)}, ${f(BOX.y)} + float((d.y >> 8) & 262143u) * ${f(BOX.h / 262143)}, ${f(BOX.z)} + float((d.x >> 20) | ((d.y & 255u) << 12)) * ${f(BOX.w / 1048575)});
   gTurn = float(d.z & 255u) * ${f(Math.PI * 2 / 256)}; gSize = float((d.z >> 8) & 255u) * SIZE / 255.; gHue = float((d.z >> 16) & 255u) / 255.; gLight = .62 + .76 * float(d.z >> 24) / 255.;
   vec2 n = vec2(float(d.w & 255u), float((d.w >> 8) & 255u)) / 127.5 - 1.; n *= step(.012, abs(n)); gRnd = float((d.w >> 16) & 255u) / 255.; gOpen = float(d.w >> 24) / 255.;
@@ -224,7 +224,7 @@ export async function createPlants(ctx) {
   const [data, atlas] = await Promise.all([made, new THREE.TextureLoader().loadAsync(new URL('../assets/plants/atlas.webp', import.meta.url).href)]);
   atlas.anisotropy = 4; atlas.colorSpace = THREE.NoColorSpace; atlas.generateMipmaps = true; atlas.minFilter = THREE.LinearMipmapLinearFilter;
   const tex = new THREE.DataTexture(data.data, TEX_W, data.rows, THREE.RGBAIntegerFormat, THREE.UnsignedIntType); tex.internalFormat = 'RGBA32UI'; tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.needsUpdate = true; tex.onUpdate = () => { tex.image.data = null; }; // the card has it now
-  const trail = Array.from({ length: TRAIL }, () => new THREE.Vector4(0, 1e6, 0, 0)), U = { uPlants: { value: tex }, uAtlas: { value: atlas }, uEye: { value: new THREE.Vector3() }, uPx: { value: .001 }, uLod: { value: 1 }, uKeep: { value: 1 }, uTime: { value: 0 }, uFootY: { value: 0 }, uTrail: { value: trail }, uSun: { value: new THREE.Vector2(SUN_DIR.x, SUN_DIR.z).normalize() } };
+  const trail = Array.from({ length: TRAIL }, () => new THREE.Vector4(0, 1e6, 0, 0)), U = { uPlants: { value: tex }, uAtlas: { value: atlas }, uEye: { value: new THREE.Vector3() }, uPx: { value: .001 }, uLod: { value: 1 }, uKeep: { value: 1 }, uEvery: { value: 1 }, uTime: { value: 0 }, uFootY: { value: 0 }, uTrail: { value: trail }, uSun: { value: new THREE.Vector2(SUN_DIR.x, SUN_DIR.z).normalize() } };
   // --- one mesh per kind and level ---
   const rough = [.62, .66, .96, .7, .8, .58, .66, .62], levels = [];
   function add(kind, g, from, to, mat, extra) { const u = { ...U, uBase: { value: 0 }, uReach: { value: new THREE.Vector4(from, to, LEVELS.reduce((a, l) => l[0] === kind ? Math.max(a, l[3]) : a, 0), 0) } }, m = new THREE.Mesh(g, mat(u)); m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = true; m.name = 'plants-' + Object.keys(K)[kind].toLowerCase() + (extra || (from ? '-far' : '-near')); object3D.add(m); levels.push({ kind, from, to, u, m, shade: extra === '-shade', tri: g.index.count / 3 }); return m; }
@@ -289,11 +289,11 @@ export async function createPlants(ctx) {
     let a0 = CELLS, a1 = -1, n0 = Math.max(0, Math.floor((at - 80) / CELL)), n1 = Math.min(CELLS - 1, Math.floor((at + 80) / CELL)); for (let k = n0; k <= n1; k++) { R.at((k + .5) * CELL, 0, A); sphere.center.set(A.x, A.y - 1, A.z); sphere.radius = R.halfWidth((k + .5) * CELL) + 10; if (frustum.intersectsSphere(sphere)) { a0 = Math.min(a0, k); a1 = k; } }
     for (const l of levels) {
       const far = l.to * lod * 1.15 + 2, near = l.m.castShadow ? 3 : 0, k0 = Math.max(0, a0 - near, Math.floor((at - far) / CELL)), k1 = Math.min(CELLS - 1, a1 + near, Math.floor((at + far) / CELL)), o = l.kind * (CELLS + 1), b = data.start[o + Math.max(0, k0)], e = k1 >= k0 ? data.start[o + k1 + 1] : b;
-      l.u.uBase.value = b; l.m.geometry.instanceCount = e - b; l.m.visible = e > b && !l.off;
+      const n = U.uEvery.value, b1 = Math.ceil(b / n); l.u.uBase.value = b1; l.m.geometry.instanceCount = Math.max(0, Math.ceil(e / n) - b1); l.m.visible = e > b && !l.off;
     }
     cpu += (performance.now() - t0 - cpu) * .1;
   }
-  function setDetail(d) { lod = U.uLod.value = .5 + .5 * d; U.uKeep.value = .45 + .55 * d; levels.forEach(l => { l.off = l.shade && d < .25; l.m.castShadow = !!l.m.customDepthMaterial && d > .35; }); loose.visible = d > .1; }
+  function setDetail(d) { lod = U.uLod.value = .4 + .6 * d; U.uEvery.value = d > .85 ? 1 : d > .4 ? 2 : 3; U.uKeep.value = 1; /* only every 2nd or 3rd plant is sent to the card at all */ levels.forEach(l => { l.off = l.shade && d < .25; l.m.castShadow = !!l.m.customDepthMaterial && d > .7; }); loose.visible = d > .1; }
   setDetail(ctx.detail ?? 1); say(1);
   return { object3D, update, setDetail,
     /** Call for a blow, a landing or a fall: leaves fly up around the place. force 0..1 */
