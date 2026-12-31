@@ -32,7 +32,7 @@ const parts = {}, load = {}, NAMES = { materials: 'Cutting stone', land: 'Raisin
 function bar() { let sum = 0; for (const n in NAMES) sum += load[n] || 0; $('load').querySelector('b').style.transform = `scaleX(${sum / Object.keys(NAMES).length})`; const n = Object.keys(NAMES).find(n => load[n] > 0 && load[n] < 1); if (n) $('load').querySelector('span').textContent = NAMES[n]; }
 
 let sim = null, bot = null, falls = null, state = 'load' /* load, menu, play, pause */, views = new Map(), left = 0, timeScale = 1;
-const cam = { yaw: 0, pitch: 0.06, dist: 3.5, y: 0, at: V(), look: V(), fov: 56, side: 0.46, shake: 0 }, v1 = V(), v2 = V(), v3 = V(), look = { x: 0, y: 0 }, loc = {}, P = {};
+const cam = { yaw: 0, pitch: 0.06, dist: 3.5, y: 0, at: V(), look: V(), fov: 56, side: 0.5, lift: 1.55 }, v1 = V(), v2 = V(), v3 = V(), look = { x: 0, y: 0 }, loc = {}, P = {};
 
 function resize() { const w = innerWidth, h = innerHeight; post.setSize(w, h, Math.min(devicePixelRatio || 1, 2, Math.max(1, 2200 / w))); camera.aspect = w / h; camera.updateProjectionMatrix(); post.cut(); }
 addEventListener('resize', resize);
@@ -98,11 +98,11 @@ function tell(e) {
     case 'gate': parts.towers.setGate(e.gate, e.open); break;
     case 'clear': if (e.fight < 5) hud.say('', e.fight === 0 ? 'The first gate is open' : 'The way is free'); else hud.say('The Dragon Lord has fallen', 'Walk to the tower'); break;
     case 'gong': if (e.power) hud.hint('The dragon wakes: your cuts are stronger', 3); break;
-    case 'spawn': if (a.kind === 'boss') hud.say('The Dragon Lord', ''); break;
+    case 'spawn': viewOf(a); if (a.kind === 'boss') hud.say('The Dragon Lord', ''); break;
     case 'victory': hud.say('Dragon Tower is yours', `${Math.floor(sim.time / 60)} min ${Math.floor(sim.time % 60)} s, ${sim.deaths} defeats, ${sim.parries} parries`); break;
   }
 }
-function bladePoint(a, u) { views.get(a).blade(v1, v2); v1.lerp(v2, u); }
+function bladePoint(a, u) { viewOf(a).blade(v1, v2); v1.lerp(v2, u); }
 function cut() { cam.y = R.rampY(sim.hero.s); cam.yaw = sim.hero.yaw; cam.pitch = 0.06; post.cut(); }
 function again() { const old = sim.again(); for (const a of old) drop(a); const v = views.get(sim.hero); falls?.stop(v); sim.gates.forEach((g, i) => parts.towers.setGate(i, g, true)); hud.say('', ''); cut(); }
 
@@ -114,13 +114,13 @@ function free(x, y, z) {
   return t > l.hw + 0.5 ? y > R.rampY(l.s) - 1.5 : y > R.height(l.s, l.t) + 0.3;
 }
 function moveCamera(dt, real) {
-  const h = sim.hero; input.look(look, real); if (BOT) { const w = sim.fight && h.lookX !== undefined ? Math.atan2(-(h.lookX - h.x), -(h.lookZ - h.z)) : R.headingAt(Math.min(R.LENGTH, h.s + 4)); look.x = -wrap(w - cam.yaw) * ease(real, 2.2); look.y = (0.1 - cam.pitch) * 0.03; }
+  const h = sim.hero; input.look(look, real); if (BOT) { const w = sim.fight && h.lookX !== undefined ? Math.atan2(-(h.lookX - h.x), -(h.lookZ - h.z)) : R.headingAt(Math.min(R.LENGTH, h.s + 4)); look.x = -wrap(w - cam.yaw) * ease(real, 2.2); look.y = (0.14 - cam.pitch) * 0.03; }
   cam.yaw = wrap(cam.yaw - look.x); cam.pitch = clamp(cam.pitch + look.y, -0.62, 1.05); // the mouse moves it 1:1, never smoothed
   if (h.lock) { const f = h.lock, w = Math.atan2(-(f.x - h.x), -(f.z - h.z)); cam.yaw = wrap(cam.yaw + wrap(w - cam.yaw) * ease(real, 5)); cam.pitch += ((f.kind === 'boss' ? 0.02 : 0.12) - cam.pitch) * ease(real, 2); }
   const fell = h.dead || h.falling, soft = views.get(h);
-  if (fell && falls && falls.focus(soft, v1, real)) { cam.at.lerp(v1, ease(real, 6)); cam.y = cam.at.y - 0.6; } else { cam.y += (h.ry - cam.y) * ease(dt || real, 9); cam.at.set(h.rx, cam.y + 1.5, h.rz); }
-  const boss = sim.boss && !sim.boss.dead, want = boss ? 4.6 : sim.fight ? 3.9 : 3.45, sx = Math.cos(cam.yaw), sz = -Math.sin(cam.yaw), cp = Math.cos(cam.pitch), bx = Math.sin(cam.yaw) * cp, by = Math.sin(cam.pitch), bz = Math.cos(cam.yaw) * cp;
-  let side = cam.side; while (side > 0.02 && !free(cam.at.x + sx * side, cam.at.y, cam.at.z + sz * side)) side -= 0.08; const ox = cam.at.x + sx * side, oz = cam.at.z + sz * side, oy = cam.at.y + 0.08; let d = 0.5; while (d < want && free(ox + bx * (d + 0.25), oy + by * (d + 0.25), oz + bz * (d + 0.25))) d += 0.1;
+  if (fell && falls && falls.focus(soft, v1, real)) { cam.at.lerp(v1, ease(real, 6)); cam.y = cam.at.y - 0.6; } else { cam.y += (h.ry - cam.y) * ease(dt || real, 9); cam.at.set(h.rx, cam.y + (cam.lift += ((sim.fight ? 1.72 : 1.55) - cam.lift) * ease(real, 3)), h.rz); }
+  const boss = sim.boss && !sim.boss.dead, want = boss ? 4.9 : sim.fight ? 4.1 : 3.45, sx = Math.cos(cam.yaw), sz = -Math.sin(cam.yaw), cp = Math.cos(cam.pitch), bx = Math.sin(cam.yaw) * cp, by = Math.sin(cam.pitch), bz = Math.cos(cam.yaw) * cp;
+  cam.side += ((sim.fight && !h.falling ? (boss ? 0.95 : 0.82) : 0.5) - cam.side) * ease(real, 3); let side = cam.side; while (side > 0.02 && !free(cam.at.x + sx * side, cam.at.y, cam.at.z + sz * side)) side -= 0.08; const ox = cam.at.x + sx * side, oz = cam.at.z + sz * side, oy = cam.at.y + 0.08; let d = 0.5; while (d < want && free(ox + bx * (d + 0.25), oy + by * (d + 0.25), oz + bz * (d + 0.25))) d += 0.1;
   cam.dist = d < cam.dist ? cam.dist + (d - cam.dist) * ease(real, 22) : cam.dist + (d - cam.dist) * ease(real, 3);
   camera.position.set(ox + bx * cam.dist, oy + by * cam.dist, oz + bz * cam.dist); const g = R.locate(camera.position.x, camera.position.z, 24, loc); if (g && g.on) camera.position.y = Math.max(camera.position.y, R.rampY(g.s) + 0.28);
   camera.rotation.set(-cam.pitch, cam.yaw, 0, 'YXZ'); const q = sim.shake * sim.shake * 0.03, t = ctx.time * 31; if (q) { camera.rotation.x += Math.sin(t * 1.3) * q; camera.rotation.y += Math.sin(t * 1.7 + 1) * q; camera.rotation.z = Math.sin(t + 2) * q * 0.7; }
@@ -157,7 +157,7 @@ function draw(real, silent) {
     if (a === h && h.power > 0 && Math.random() < 0.5) { v.blade(v1, v2); v1.lerp(v2, Math.random()); fx.ember(v1.x, v1.y, v1.z); }
     if (a.dead && a !== h && (a.gone > 14 && Math.abs(a.s - h.s) > 45)) drop(a); }
   for (let i = 0; i < 6; i++) fx.star(i, sim.shots[i]?.type === 'star' ? sim.shots[i] : null); if (dt) for (const s of sim.shots) if (s.type === 'wave') { fx.fire(s.x, s.y, s.z); if (Math.random() < 0.4) fx.dust(s.x, s.y, s.z, 1, 0.6); }
-  falls?.update(dt); if (state === 'menu') menuCamera(ctx.time); else moveCamera(dt, real); camera.updateMatrixWorld();
+  falls?.update(dt); if (state === 'menu') menuCamera(ctx.time); else moveCamera(dt, real); window.game.hook?.(camera); camera.updateMatrixWorld();
   ctx.player.set(h.rx ?? h.x, h.ry ?? h.y, h.rz ?? h.z); ctx.playerS = h.s; for (const k in parts) parts[k].update?.(dt, ctx); fx.update(dt, camera);
   const low = clamp(1 - h.hp / h.maxHp / 0.35, 0, 1), hurt = h.state === 'hurt' || h.state === 'stagger' ? 0.55 * Math.max(0, 1 - h.t / 0.5) : 0, D = post.uniforms.damage; D.value += (Math.max(low * 0.55, hurt, h.dead ? 0.8 : 0) - D.value) * ease(real, 8);
   const F = post.uniforms.fade, dark = sim.state === 'dead' ? clamp((sim.stateT - 1.5) / 0.45, 0, 1) : h.falling > 1.05 ? 1 : 0; F.value += (dark - F.value) * ease(real, dark ? 14 : 5);
@@ -179,7 +179,7 @@ function tick(real) {
   draw(real);
 }
 // for tests: numbers, and pictures of a chosen moment without waiting for real time
-window.game = { get sim() { return sim; }, get state() { return state; }, parts, post, camera, cam, times, views, ctx, begin, setQuality, setDetail, renderer, THREE, get falls() { return falls; },
+window.game = { tick, setBot(b) { bot = b; }, again, get sim() { return sim; }, get state() { return state; }, parts, post, camera, cam, times, views, ctx, begin, setQuality, setDetail, renderer, THREE, get falls() { return falls; },
   stats: () => ({ times, q: watch.q, detail, mid: watch.mid, cpu: +watch.cpu.toFixed(2), gpu: +gpu.toFixed(2), longest: Math.round(longest), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, s: +sim.hero.s.toFixed(1), hp: Math.round(sim.hero.hp), kills: sim.kills, state: sim.state, deaths: sim.deaths }),
   /** Runs the rules and figures for t seconds without drawing, then draws n pictures. */
   skip(t, n = 6, dt = 1 / 60) { const r = post.render, f = post.uniforms; post.render = () => {}; for (let i = 0; i < t / dt; i++) tick(dt); post.render = r; post.cut(); for (let i = 0; i < n; i++) tick(dt); return this.stats(); }, stop() { frame = () => {}; } };
