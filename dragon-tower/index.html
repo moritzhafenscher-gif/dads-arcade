@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dragon Tower</title>
+<meta name="claude:search" content="Dragon Tower, a 3D samurai action game for a PC browser. You climb an old mountain path of brick and stone at sunrise, fight enemies with a katana, parry, dodge and meet the Dragon Lord in front of a five-storey tower. Realistic autumn mountains, forest and mist. Keyboard and mouse or gamepad.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="css/game.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
+<link rel="modulepreload" href="vendor/three/three.core.js"><link rel="modulepreload" href="vendor/three/three.module.js">
+<link rel="modulepreload" href="js/main.js"><link rel="modulepreload" href="js/route.js"><link rel="modulepreload" href="js/materials.js"><link rel="modulepreload" href="js/land.js"><link rel="modulepreload" href="js/forest.js"><link rel="modulepreload" href="js/post.js">
+</head>
+<body class="loading">
+<canvas id="view"></canvas>
+<div id="bars"></div>
+<div id="hud" hidden>
+  <div id="me"><i id="hp"><b></b><b></b></i><i id="st"><b></b></i><div id="kit"><span id="gourds"></span><span id="streak"></span></div></div>
+  <div id="boss" hidden><span>The Dragon Lord</span><i><b></b><b></b></i></div>
+  <p id="hint"></p>
+</div>
+<div id="say"></div>
+<main id="menu">
+  <h1>Dragon Tower</h1>
+  <p id="lead">Climb the old path. Cross blades in five courts. The Dragon Lord waits at the top.</p>
+  <div id="load"><i><b></b></i><span>Laying stones</span></div>
+  <div id="start" hidden>
+    <fieldset id="levels"><legend>Difficulty</legend></fieldset>
+    <button id="go">Begin the climb</button>
+  </div>
+  <div id="pause" hidden>
+    <button id="on">Continue</button><button id="retry" class="low">Back to the last gate</button><button id="quit" class="low">New climb</button>
+  </div>
+  <details id="opts"><summary>Settings</summary>
+    <label>Mouse speed <input id="sens" type="range" min="0.2" max="3" step="0.05"></label>
+    <label>Volume <input id="vol" type="range" min="0" max="1" step="0.05"></label>
+    <label>Music <input id="mus" type="range" min="0" max="1" step="0.05"></label>
+    <label>Picture <select id="qual"><option value="auto">Automatic</option><option value="2">Fast</option><option value="5">Balanced</option><option value="8">High</option><option value="11">Best</option></select></label>
+  </details>
+  <details id="how"><summary>Controls</summary><dl id="keys">
+    <div><dt>W A S D</dt><dd>Move</dd></div><div><dt>Mouse</dt><dd>Look</dd></div><div><dt>Left click</dt><dd>Cut, three in a row</dd></div><div><dt>R or wheel click</dt><dd>Heavy cut</dd></div>
+    <div><dt>Right click</dt><dd>Block. Just before a blow lands: parry</dd></div><div><dt>Space</dt><dd>Dodge</dd></div><div><dt>Shift</dt><dd>Run. Cut while running: thrust</dd></div><div><dt>Q</dt><dd>Lock on, wheel changes the enemy</dd></div><div><dt>E</dt><dd>Drink from the gourd</dd></div><div><dt>Esc</dt><dd>Pause</dd></div>
+  </dl></details>
+</main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
