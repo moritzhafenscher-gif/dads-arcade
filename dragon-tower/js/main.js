@@ -52,7 +52,7 @@ async function boot() {
   // after the menu: sharp pictures, the other figures, physics
   await parts.characters.loaded; await parts.characters.warm?.(renderer); await materials.sharpen(); await parts.towers.ready; falls = await (await import('./falls.js')).createFalls(ctx).catch(e => { console.warn('falls', e); return null; });
   if (falls) falls.onImpact = (x, y, z, f, what) => { if (what === 'body') { sound.event('land', { x, y, z, force: f * 0.8, surface: 'stone' }); fx.dust(x, y, z, 3, f * 0.4); parts.plants.stir(x, y, z, f * 0.6); } else sound.event(f > 0.3 ? 'armour' : 'step', { x, y, z, force: f * 0.4 }); };
-  times.all = Math.round(performance.now() - T0); window.READY = true; if (BOT) begin();
+  await firstLook(); times.all = Math.round(performance.now() - T0); window.READY = true; if (BOT || wanted) begin();
 }
 
 // ---- a new climb, fighters on the screen -----------------------------------------------------------------------------
@@ -63,7 +63,15 @@ function reset() {
   if (par.has('s')) { const s = +par.get('s'), p = R.at(s, 0), h = sim.hero; Object.assign(h, { s, x: p.x, y: p.y, z: p.z, yaw: p.heading }); FIGHTS.forEach((F, i) => { if (F.s1 < s) { sim.done[i] = true; sim.gates[F.open] = 1; sim.checkpoint = i + 1; } }); }
   sim.gates.forEach((g, i) => parts.towers.setGate(i, g, true)); viewOf(sim.hero); left = 0; cam.y = R.rampY(sim.hero.s); cam.yaw = sim.hero.yaw; cam.pitch = 0.06; ctx.player.set(sim.hero.x, sim.hero.y, sim.hero.z); ctx.playerS = sim.hero.s; post.uniforms.fade.value = 0; post.uniforms.damage.value = 0;
 }
+/** Every kind of enemy, trail and star is drawn once, tiny, behind the menu: the card builds their shaders now and not in the first fight. */
+async function firstLook() {
+  const h = sim.hero, tiny = [], t = fx.trail(); for (const kind of ['ronin', 'spearman', 'shadow', 'boss']) { const v = parts.characters.spawn(kind, 1), a = { ...h, kind, foes: null }; v.update(1 / 60, a); v.object3D.scale.setScalar(0.001); scene.add(v.object3D); tiny.push(v); }
+  for (let i = 0; i < 5; i++) { v1.set(h.x, h.y - 1, h.z); v2.set(h.x + 0.001, h.y - 1, h.z); t.add(v1, v2); fx.star(0, { x: h.x, y: h.y - 1, z: h.z }); if (par.has('still')) tick(1 / 60); else await new Promise(r => requestAnimationFrame(r)); }
+  for (const v of tiny) v.dispose(); t.dispose(); fx.star(0, null); watch.skip = 0.5;
+}
+let wanted = false;
 function begin() {
+  if (!window.READY) { wanted = true; $('go').disabled = true; $('go').textContent = 'Lacing the armour of your enemies'; return; } $('go').disabled = false; $('go').textContent = 'Begin the climb';
   $('start').hidden = true; $('pause').hidden = true; reset(); play(); hud.say('', '');
   if (BOT) import('./bot.js').then(m => { bot = m.createBot(sim, { skill: +(par.get('skill') || 0.9) }); }); else tips();
 }
@@ -98,7 +106,7 @@ function tell(e) {
     case 'gate': parts.towers.setGate(e.gate, e.open); break;
     case 'clear': if (e.fight < 5) hud.say('', e.fight === 0 ? 'The first gate is open' : 'The way is free'); else hud.say('The Dragon Lord has fallen', 'Walk to the tower'); break;
     case 'gong': if (e.power) hud.hint('The dragon wakes: your cuts are stronger', 3); break;
-    case 'spawn': viewOf(a); if (a.kind === 'boss') hud.say('The Dragon Lord', ''); break;
+    case 'spawn': viewOf(a); break;
     case 'victory': hud.say('Dragon Tower is yours', `${Math.floor(sim.time / 60)} min ${Math.floor(sim.time % 60)} s, ${sim.deaths} defeats, ${sim.parries} parries`); break;
   }
 }

@@ -21,6 +21,7 @@ fieldset label{cursor:pointer}fieldset input{position:absolute;opacity:0}fieldse
 #kit{display:flex;gap:18px;margin-top:9px;min-height:20px}#gourds,#streak{display:flex;gap:6px}#gourds s{width:11px;height:16px;border-radius:5px 5px 7px 7px;background:#d9a441;box-shadow:0 0 0 1px #0009}#gourds s.no{background:#0006}
 #streak s{width:7px;height:7px;transform:rotate(45deg);margin-top:5px;background:#0007}#streak s.on{background:#ff8a2b}#streak.full s{background:#ffb257;box-shadow:0 0 8px #ff7a1b}
 #boss{position:absolute;left:50%;top:26px;transform:translateX(-50%);width:min(680px,62vw);text-align:center;font:700 23px Title,serif;text-shadow:0 1px 8px #000}#boss i{height:8px;margin-top:7px}
+button:disabled{opacity:.7;cursor:progress}
 #fps{position:fixed;right:12px;top:10px;margin:0;font:15px/1.35 ui-monospace,Menlo,monospace;color:#fff;background:#000a;padding:6px 10px;white-space:pre;pointer-events:none}
 #hint{position:absolute;left:50%;top:86%;transform:translateX(-50%);margin:0;padding:6px 16px;background:#000a;opacity:0;transition:opacity .4s;white-space:nowrap}#hint.on{opacity:1}
 #say{position:fixed;inset:0;display:grid;place-items:center;text-align:center;pointer-events:none;font:700 clamp(34px,5.6vw,80px) Title,serif;text-shadow:0 2px 24px #000b;opacity:0;transition:opacity .7s}#say.on{opacity:1}#say small{display:block;font:500 21px Text,sans-serif;margin-top:10px}
