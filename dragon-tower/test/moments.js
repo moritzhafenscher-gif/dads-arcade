@@ -7,3 +7,6 @@ window.until = async (cond, { max = 40, n = 6, bot = true, skill = 0.95, dt = 1 
 /** A camera of its own: around the middle between hero and nearest living foe (or a dead one), a = angle from their line, d metres, h height. */
 window.aside = (a = 1.4, d = 3, h = 1.3, up = 1) => { const g = window.game; g.hook = a === null ? null : c => { const x = g.sim.hero, f = g.sim.foes.filter(f => !f.dead || f.gone < 9).sort((p, q) => Math.hypot(p.x - x.x, p.z - x.z) - Math.hypot(q.x - x.x, q.z - x.z))[0] || { x: x.x - Math.sin(x.yaw), z: x.z - Math.cos(x.yaw), y: x.y }; const mx = (x.x + f.x) / 2, mz = (x.z + f.z) / 2, w = Math.atan2(f.x - x.x, f.z - x.z) + a; c.position.set(mx + Math.sin(w) * d, x.y + h, mz + Math.cos(w) * d); c.lookAt(mx, x.y + up, mz); }; };
 window.foe = s => s.foes.find(f => !f.dead);
+/** Close look at one fighter: kind of view a = angle to its face, d metres, h height. */
+window.face = (who, a, d, h, up) => { const g = window.game; g.hook = c => { const x = who(g.sim); if (!x) return; const w = x.yaw + Math.PI + a, X = x.rx ?? x.x, Z = x.rz ?? x.z; c.position.set(X + Math.sin(w) * d, x.y + h, Z + Math.cos(w) * d); c.lookAt(X, x.y + up, Z); }; };
+window.hudOff = () => document.head.insertAdjacentHTML('beforeend', '<style>#hud,#say,#bars{display:none!important}</style>');

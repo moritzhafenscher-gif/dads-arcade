@@ -37,5 +37,5 @@ export const KINDS = {
   ronin:    { h: 1.74, r: 0.34, walk: 1.5, run: 4.2, hp: 62,  balance: 2, weapon: 'katana' },
   spearman: { h: 1.76, r: 0.34, walk: 1.4, run: 3.8, hp: 74,  balance: 3, weapon: 'yari' },
   shadow:   { h: 1.68, r: 0.30, walk: 2.0, run: 5.0, hp: 40,  balance: 1, weapon: 'stars' },
-  boss:     { h: 2.30, r: 0.55, walk: 1.7, run: 5.4, hp: 620, balance: 14, weapon: 'nodachi' },
+  boss:     { h: 2.30, r: 0.55, walk: 1.7, run: 5.4, hp: 1000, balance: 18, weapon: 'nodachi' },
 };

@@ -116,6 +116,7 @@ export function createSound({ context = null, seed = 20261031, mute = [] } = {})
     },
     clang(e, f) { hit('clang', e, .75 + .35 * f, { rate: heavy(e.kind) ? .9 : 1 }); if (heavy(e.kind)) hit('hit', e, .8); duck(.5, .35); },
     block(e, f) { hit('block', e, .6 + .6 * f, { rate: heavy(e.kind) ? .82 : 1 }); hit('hit', e, .3 + .6 * f); },
+    warn(e) { hit('clang', e, .34, { rate: 1.75, exact: true }); hit('gong', e, .22, { rate: 1.5, exact: true }); }, // a blow that no guard can stop is coming
     break(e, f) { hit('break', e, .8 + .3 * f); duck(.55, .5); },
     flesh(e, f) { hit('flesh', e, .7 + .4 * f, { rate: 1.06 - .14 * f }); },
     armour(e, f) { hit('armour', e, .65 + .5 * f, { rate: heavy(e.kind) ? .72 : 1 }); if (heavy(e.kind)) hit('rattleBig', e, .7, { at: .02 }); },

@@ -1,5 +1,6 @@
 // The fighters on screen: one skinned mesh and one weapon each. pose.js decides how they move; this file loads the
 // figures (assets/characters, made by tools/characters-*.py), carries poses to the bones and lets cloth and plates swing.
+import { SUN_DIR } from './env.js';
 import * as THREE from 'three';
 import { KINDS } from './moves.js';
 import * as R from './route.js';
@@ -43,10 +44,22 @@ async function load(kind, K, renderer) {
     const mk = full => { const x = new THREE.BufferGeometry(); x.setAttribute('position', P); x.setAttribute('normal', N); x.setAttribute('uv', U); if (skinned) { x.setAttribute('skinIndex', SI); x.setAttribute('skinWeight', SW); } x.setIndex(new THREE.BufferAttribute(full, 1)); x.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, K, 0), 3 * K); return x; };
     const P = new THREE.BufferAttribute(pos, 3), N = new THREE.BufferAttribute(take(Int8Array, 4), 4, true), U = new THREE.BufferAttribute(take(Uint16Array, 2), 2, true); let SI, SW; if (skinned) { SI = new THREE.BufferAttribute(take(Uint8Array, 4), 4); SW = new THREE.BufferAttribute(take(Uint8Array, 4), 4, true); }
     const T = g.wide ? Uint32Array : Uint16Array, all = new T(buf, o, g.full + g.low); return [mk(all.subarray(0, g.full)), mk(all.subarray(g.full))]; };
-  const material = new THREE.MeshStandardMaterial({ map: colour, normalMap: normal, roughnessMap: orm, metalnessMap: orm, aoMap: orm, roughness: 1, metalness: 1, side: THREE.DoubleSide }); material.shadowSide = THREE.DoubleSide; material.name = kind;
+  const material = new THREE.MeshStandardMaterial({ map: colour, normalMap: normal, roughnessMap: orm, metalnessMap: orm, aoMap: orm, roughness: 1, metalness: 1, side: THREE.DoubleSide }); material.shadowSide = THREE.DoubleSide; material.name = kind; patchLight(material);
   if (m.glow) { material.emissive = new THREE.Color(...m.glow); material.emissiveMap = await picture('glow', true); }
   const body = shape(m.body, true), weapon = m.weapon ? shape(m.weapon, false) : null; if (weapon) for (const w of weapon) w.computeBoundingSphere();
   return { geometry: body[0], coarse: body[1], material, weapon: weapon?.[0], weaponCoarse: weapon?.[1], weaponMaterial: material, extra: m.extra, ready: true };
+}
+
+/** The climb leads towards the sun, so the eye always sees the dark side of every fighter. As on a film set: a soft fill from the camera and the sun's warm edge. */
+function patchLight(m) {
+  m.onBeforeCompile = s => { s.uniforms.uSunW = { value: SUN_DIR }; s.fragmentShader = 'uniform vec3 uSunW;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `{ vec3 V = normalize(vViewPosition), S = normalize((viewMatrix * vec4(uSunW, 0.0)).xyz); float nv = saturate(dot(normal, V)), ao = 1.0;
+      #ifdef USE_AOMAP
+      ao = ambientOcclusion;
+      #endif
+      float back = smoothstep(0.1, 0.9, -dot(V, S)), edge = pow(1.0 - nv, 3.0) * smoothstep(-0.35, 0.45, dot(normal, S));
+      outgoingLight += (material.diffuseContribution * (0.35 + 0.65 * nv) * vec3(0.27, 0.24, 0.21) + material.specularColorBlended * nv * nv * nv * nv * vec3(0.22, 0.21, 0.2)) * (0.45 + 0.55 * back) * ao + vec3(1.0, 0.66, 0.36) * edge * (0.06 + 0.5 * back) * ao * (0.25 + diffuseColor.rgb) * 1.0; }
+    #include <opaque_fragment>`); };
+  m.customProgramCacheKey = () => 'fighter';
 }
 
 // ---- things that hang: each is a stiff rod on one bone, moved by gravity, wind, its own inertia and the limbs under it

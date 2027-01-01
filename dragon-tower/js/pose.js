@@ -97,7 +97,8 @@ function trackOf(m, weapon, guard) {
   const id = m.name + weapon; let T = tracks.get(id); if (T) return T;
   const src = weapon === 'yari' ? SPEAR[m.arc] || SPEAR.thrust : weapon === 'stars' ? NINJA[m.arc] || NINJA.throw : ARC[m.arc] || ARC.slashR, { wind: W, active: A, recover: R } = m, dash = Math.min(0.09, W * 0.3);
   const time = [W * 0.6, W - dash, W, W + A / 2, W + A, W + A + Math.min(0.12, R * 0.3)], ease = ['io', 'lin', 'in', 'lin', 'lin', 'out'], big = m.name === 'heavy' || m.dmg >= 24 ? 1.15 : 1;
-  T = src.map((k, i) => key(k[0], k[1], k[2], k[3].map((v, j) => j < 4 ? v * big : v), { t: time[i], ease: ease[i] }));
+  const turn = m.arc === 'thrust' || m.arc === 'kick' ? 1 : W < 0.3 ? 1.65 : 1.25; // a quick cut has no time to wind up: the springs eat a third of the turn, so it is asked for more
+  T = src.map((k, i) => key(k[0], k[1], k[2], k[3].map((v, j) => j < 2 ? v * big * turn : j < 4 ? v * big * (W < 0.3 ? 1.3 : 1) : v), { t: time[i], ease: ease[i] }));
   T.push({ ...T[5], t: W + A + R * 0.5, ease: 'io' }, { ...guard, t: W + A + R, ease: 'io' }); T.unshift({ ...guard, t: 0 });
   for (let i = 2; i < T.length; i++) { const a = T[i - 1].q, b = T[i].q = [...T[i].q]; if (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0) for (let j = 0; j < 4; j++) b[j] = -b[j]; }
   tracks.set(id, T); return T;
@@ -121,7 +122,7 @@ export class Poser {
     this.wp = V(); this.wq = Q(); this.root = { x: 0, y: 0, z: 0, yaw: 0, vyaw: 0 }; this.start = { t: 0, P: V(), q: Q(), b: [0, 0, 0, 0, 0, 0], ease: 'io' };
     this.feet = [-1, 1].map(side => ({ side, plant: true, x: 0, y: 0, z: 0, yaw: 0, fx: 0, fy: 0, fz: 0, fyaw: 0, tx: 0, ty: 0, tz: 0, rx: 0, rz: 0, u: 0, dur: 0.2, pitch: 0, wx: 0, wy: 0, wz: 0, wyaw: 0, free: 0, lifted: 0 }));
     this.phase = 0; this.gait = false; this.time = seed % 7; this.tumble = Q(); this.spin = 0; this.roll = [0, 0, -1]; this.effort = 0; this.hipG = 0; this.vhipG = 0; this.ax = 0; this.az = 0; this.lvx = 0; this.lvz = 0; this.elb = [V(), V()];
-    this.gap = [0, 0]; this.strideR = 0; this.release = 1; this.last = ''; this.lastT = 0; this.lift = 0; this.legFree = 0; this.kick = 0; this.lie = 0; this.sink = 0; this.sayaK = 0;
+    this.hits = 0; this.gap = [0, 0]; this.strideR = 0; this.release = 1; this.last = ''; this.lastT = 0; this.lift = 0; this.legFree = 0; this.kick = 0; this.lie = 0; this.sink = 0; this.sayaK = 0;
   }
   /** Move without sweat: put everything at its goal (spawn, teleport). */
   reset(a) { this.fresh = true; this.gait = false; }
@@ -139,6 +140,7 @@ export class Poser {
     const name = a.state + (a.move ? a.move.name : ''), begin = name !== this.last || a.t < this.lastT - 1e-6; if (begin) this.begin(a, name); this.last = name; this.lastT = a.t;
     this.effort += ((a.state === 'attack' || a.state === 'dodge' || speed > 3 ? 1 : 0) - this.effort) * (1 - Math.exp(-dt * 0.35));
     this.goals(a, dt);
+    if ((a.hits || 0) !== this.hits) { this.hits = a.hits || 0; if (!snap && a.state !== 'dodge') this.jolt(a); }
     if (snap) { for (let i = 0; i < NCH; i++) { x[i] = g[i]; v[i] = 0; } }
     else {
       if (x[WQ] * g[WQ] + x[WQ + 1] * g[WQ + 1] + x[WQ + 2] * g[WQ + 2] + x[WQ + 3] * g[WQ + 3] < 0) for (let i = WQ; i < WQ + 4; i++) { x[i] = -x[i]; v[i] = -v[i]; } // the short way round
@@ -154,6 +156,13 @@ export class Poser {
     s.b[0] = x[HYAW]; s.b[1] = x[CYAW]; s.b[2] = x[CLEAN]; s.b[3] = x[CSIDE]; s.b[4] = -x[HY]; s.b[5] = x[HZ];
     if (a.state === 'dodge') { const l = Math.max(this.speed, 0.01), f = this.fwd / l, r = this.side / l; this.rolls = f > -0.5 && this.kind !== 'boss' && this.weapon !== 'yari'; this.roll[0] = r; this.roll[2] = -f; }
     if (a.state === 'hurt') { const c = this.cy, s2 = this.sy, hx = a.hurtX || 0, hz = a.hurtZ || 0; this.hF = -(hx * s2 + hz * c); this.hR = hx * c - hz * s2; const l = Math.hypot(this.hF, this.hR); if (l > 1e-3) { this.hF /= l; this.hR /= l; } else this.hF = -1; }
+  }
+
+  /** A blow is a push on the springs, so it shows in every state, also in the middle of an attack. Peak turn of a spring = push / (e * omega). */
+  jolt(a) {
+    const { v, w, cy, sy } = this, hx = a.hurtX || 0, hz = a.hurtZ || 0, F = -(hx * sy + hz * cy), S = hx * cy - hz * sy, f = (0.3 + 0.7 * (a.hurtF ?? 0.6)) * (this.kind === 'boss' ? 0.5 : 1), arc = a.hurtArc, turn = arc === 'slashR' || arc === 'sweep' ? -1 : arc === 'slashL' ? 1 : S > 0 ? -0.5 : 0.5;
+    const p = (i, peak) => { v[i] += peak * f * w[i] * Math.E; };
+    p(CLEAN, F * 0.34 + (arc === 'over' ? 0.5 : 0)); p(CYAW, turn * 0.5); p(HYAW, turn * 0.16); p(CSIDE, S * 0.3 - turn * 0.16); p(LPITCH, arc === 'rise' ? 0.6 : -0.45); p(LYAW, turn * 0.6); p(HY, -0.05); p(HZ, -F * 0.06); p(HX, S * 0.05); p(PX, S * 0.05 - turn * 0.07); p(PX + 1, -0.09); p(PX + 2, 0.06);
   }
 
   // all goals of a picture; nothing here jumps the pose, the springs carry it over
@@ -191,7 +200,11 @@ export class Poser {
       case 'dodge': { const u = sat(t / 0.5); w[HY] = 22;
         if (this.rolls) { const r = smooth((u - 0.06) / 0.80); this.spin = r * 2 * Math.PI; this.lift = -0.50 * Math.sin(Math.PI * sat(u * 1.08)) ** 0.7; this.legFree = smooth(u / 0.16) * (1 - smooth((u - 0.80) / 0.2)); g[HLEAN] += 0.5 * (1 - u); g[CLEAN] += 0.95 * (1 - smooth((u - 0.6) / 0.3)); g[LPITCH] = -0.6; set(_l, -0.12, -0.25, -0.34); two = 0; g[PX] = 0.22; g[PX + 1] = -0.28; g[PX + 2] = -0.26; const c = CARRY[weapon]; qset(_t, (c[2] || c[0]).q); for (let i = 0; i < 4; i++) g[WQ + i] = _t[i]; }
         else { const h = Math.sin(Math.PI * sat(u / 0.7)); this.lift = h * 0.05 - (1 - h) * 0.05; g[CLEAN] += 0.12; g[HY] -= 0.05; g[CSIDE] += this.roll[0] * 0.12; this.footSpeed = 1.6; } break; }
-      case 'hurt': { const u = sat(t / 0.35), k = (0.35 + 0.65 * (a.hurtF ?? 0.6)) * Math.sin(Math.PI * Math.min(1, u * 0.85 + 0.15)) ** 0.8; for (let i = 0; i < 11; i++) w[i] = 26; g[CLEAN] += this.hF * 0.42 * k; g[HLEAN] += this.hF * 0.12 * k; g[CSIDE] += this.hR * 0.4 * k; g[CYAW] += (this.hR > 0 ? -1 : 1) * 0.45 * k; g[HZ] -= this.hF * 0.07 * k; g[HX] += this.hR * 0.06 * k; g[HY] -= 0.06 * k; g[LPITCH] -= 0.35 * k; g[PX] += this.hR * 0.05; g[PX + 1] -= 0.07 * k; g[PX + 2] += 0.08 * k; break; }
+      case 'hurt': { const u = sat(t / 0.35), k = (0.55 + 0.45 * (a.hurtF ?? 0.6)) * (1 - u * u * u); // thrown by the blow: chest and head go with the blade, the weapon leaves its line
+        const arc = a.hurtArc, turn = arc === 'slashR' || arc === 'sweep' ? -1 : arc === 'slashL' ? 1 : this.hR > 0 ? -0.5 : 0.5, low = arc === 'over'; for (let i = 0; i < 11; i++) w[i] = 25; for (let i = PX; i < TWO; i++) w[i] = 22; w[HY] = 18;
+        g[CLEAN] += (low ? 0.8 : this.hF * 0.78) * k; g[HLEAN] += this.hF * 0.26 * k; g[CSIDE] += (this.hR * 0.5 - turn * 0.42) * k; g[CYAW] += turn * 1.05 * k; g[HYAW] += turn * 0.35 * k; g[LYAW] = lerp(g[LYAW], turn * 0.9, k); g[LPITCH] += (low ? -0.7 : 0.35) * k; g[HZ] -= this.hF * 0.13 * k; g[HX] += this.hR * 0.06 * k; g[HY] -= (low ? 0.17 : 0.09) * k;
+        g[PX] -= turn * 0.16 * k; g[PX + 1] += (low ? -0.2 : 0.05) * k; g[PX + 2] += 0.13 * k; axq(_q1, 0, 1, 0, turn * 0.9 * k); axq(_q2, 1, 0, 0, (low ? -0.75 : 0.55) * k); for (let i = 0; i < 4; i++) _t[i] = g[WQ + i]; qmul(_t, _q2, _t); qmul(_t, _q1, _t); for (let i = 0; i < 4; i++) g[WQ + i] = _t[i];
+        if (k > 0.5 && weapon === 'katana' && (a.hurtF ?? 0.6) > 0.3) { two = 0; set(_l, -0.36, -0.28, -0.22); } this.wide = 0.05 * k; this.footSpeed = 1.5; break; }
       case 'stagger': { const u = sat(t / 1.4), k = smooth(u * 6) * (1 - smooth((u - 0.78) / 0.22)), s = Math.sin(t * 5.2) * Math.exp(-t * 1.2); w[HY] = 10; g[HY] -= 0.17 * k; g[CLEAN] += (u < 0.12 ? -0.35 : 0.42) * k; g[HLEAN] += 0.12 * k; g[CSIDE] += s * 0.22; g[HSIDE] += s * 0.1; g[CYAW] += s * 0.2 + 0.18 * k; g[LPITCH] = lerp(g[LPITCH], -0.75, k); g[LYAW] *= 1 - k; two = k > 0.3 ? 0 : two; g[PX] = lerp(g[PX], 0.24, k); g[PX + 1] = lerp(g[PX + 1], -0.52, k); g[PX + 2] = lerp(g[PX + 2], -0.2, k); if (k > 0.3) { const c = (CARRY[weapon][3] || CARRY[weapon][0]).q; for (let i = 0; i < 4; i++) g[WQ + i] = c[i]; } set(_l, -0.12, -0.4, -0.2); this.wide = 0.06 * k; break; }
       case 'down': case 'dead': { const u = smooth(t / 0.55); this.lie = u; this.lift = -0.74 * u; g[HLEAN] = -0.3 * u; g[CLEAN] = -0.35 * u; two = 0; set(_l, -0.4, -0.3, -0.05); g[PX] = 0.42; g[PX + 1] = -0.3; g[PX + 2] = -0.05; g[LPITCH] = 0; this.legFree = u * 0.6; break; }
       case 'getup': { const u = sat(t / 0.9), k = 1 - smooth((u - 0.1) / 0.85); w[HY] = 12; g[HY] -= 0.52 * k; g[CLEAN] += 0.65 * k; g[HLEAN] += 0.3 * k; g[LPITCH] = lerp(-0.4, g[LPITCH], u); if (u < 0.55) { two = 0; set(_l, -0.22, -0.55, -0.3); g[PX + 1] = -0.5; g[PX] = 0.2; } this.wide = 0.05 * k; break; }

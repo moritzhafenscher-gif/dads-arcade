@@ -33,7 +33,7 @@ export function createSim({ level = 1, seed = 7, obstacles = [] } = {}) {
   const actor = (kind, s, t) => {
     const p = R.at(s, t), k = KINDS[kind], hp = kind === 'hero' ? k.hp : Math.round(k.hp * L.hp);
     return { id: ++ids, kind, x: p.x, y: p.y, z: p.z, yaw: p.heading, vx: 0, vy: 0, vz: 0, ground: true, state: 'move', t: 0, move: null, combat: false, guard: 1, lookX: p.x + p.fx * 9, lookY: p.y + 1.5, lookZ: p.z + p.fz * 9,
-      hp, maxHp: hp, hurtX: 0, hurtZ: 0, hurtF: 0, slope: 0, stairs: false, seed: ids * 17 + 3, s, tt: t, r: k.r, k, poise: 0, stride: 0, hit: new Set(), dead: false, gone: 0 };
+      hp, maxHp: hp, hurtX: 0, hurtZ: 0, hurtF: 0, slope: 0, stairs: false, seed: ids * 17 + 3, s, tt: t, r: k.r, k, poise: 0, stride: 0, hit: new Set(), dead: false, gone: 0, hits: 0, hurtArc: '' };
   };
   const hero = Object.assign(actor('hero', 6, 0), { stamina: 100, rest: 0, gourds: L.gourds, blockT: 9, blocking: false, queue: null, queueT: 0, lock: null, streak: 0, power: 0, sprint: false, sinceHit: 9, falling: 0 });
   const sim = {
@@ -87,7 +87,7 @@ export function createSim({ level = 1, seed = 7, obstacles = [] } = {}) {
 
   // ---- blows ----
   function strike(a) { // one step of the active part of an attack
-    const m = a.move; if (a === hero) { for (const f of sim.foes) if (!f.dead && !a.hit.has(f.id) && reaches(a, f, m)) { a.hit.add(f.id); hitFoe(f, m); } }
+    const m = a.move; if (a === hero) { for (const f of sim.foes) if (!f.dead && f.state !== 'intro' && !a.hit.has(f.id) && reaches(a, f, m)) { a.hit.add(f.id); hitFoe(f, m); } }
     else if (!hero.dead && !a.hit.has(0) && reaches(a, hero, m)) { a.hit.add(0); hitHero(a, m); }
   }
   function reaches(a, b, m) {
@@ -98,21 +98,23 @@ export function createSim({ level = 1, seed = 7, obstacles = [] } = {}) {
   function hitFoe(f, m) {
     const facing = Math.abs(wrap(yawTo(f, hero) - f.yaw)) < 1.2, free = f.state === 'move' || f.state === 'block';
     if (free && facing && m.name !== 'riposte' && f.kind !== 'shadow' && f.kind !== 'boss' && (f.state === 'block' || rand() < L.guard + f.took * 0.18)) { // parried by the enemy
-      set(f, 'block'); f.took = 0; f.think = Math.min(f.think, 0.25); push(f, hero.x, hero.z, 0.3); emit('block', f, { up: 1.2, force: 0.6 }); hero.stamina -= 4; sim.pause = 0.04;
+      set(f, 'block'); f.took = 0; f.hits++; f.hurtArc = m.arc; f.think = Math.min(f.think, 0.25); push(f, hero.x, hero.z, 0.3); emit('block', f, { up: 1.2, force: 0.6 }); hero.stamina -= 4; sim.pause = 0.04;
       if (m.poise >= 4) { set(f, 'stagger'); f.stag = 0.9; emit('break', f, { up: 1.2 }); } return;
     }
     let dmg = m.dmg * (hero.power > 0 ? 1.5 : 1) * (f.state === 'stagger' && m.name !== 'riposte' ? 1.35 : 1) * rnd(0.93, 1.07);
-    f.hp -= dmg; f.took++; f.lastHit = sim.time; sim.damage += dmg; push(f, hero.x, hero.z, clamp(m.poise / 5, 0.25, 1)); hero.sinceHit = 0;
+    f.hp -= dmg; f.took++; f.hits++; f.hurtArc = m.arc; f.lastHit = sim.time; sim.damage += dmg; push(f, hero.x, hero.z, clamp(m.poise / 5, 0.25, 1)); hero.sinceHit = 0;
     const big = m.poise >= 4; sim.pause = big ? 0.09 : 0.05; sim.shake = Math.max(sim.shake, big ? 0.5 : 0.25);
     emit(f.kind === 'boss' || f.kind === 'spearman' ? 'armour' : 'flesh', f, { up: 1.25 * f.k.h / 1.78, force: clamp(dmg / 40, 0.3, 1), arc: m.arc, attacker: 'hero' });
     if (hero.power <= 0 && ++hero.streak >= 8) { hero.streak = 0; hero.power = 9; emit('gong', hero, { force: 0.8, power: true }); }
+    if (f.kind === 'boss' && f.phase === 1 && f.hp < f.maxHp * 0.5) { rage(f); return; } // nobody skips the second half
     if (f.hp <= 0) return kill(f, m);
     f.poise += m.poise; const strong = f.poise >= f.k.balance;
     if (strong) { f.poise = 0; set(f, 'stagger'); f.stag = f.kind === 'boss' ? 2.6 : 1.1; emit('break', f, { up: 1.2, force: 1 }); }
     else if (f.kind !== 'boss' && f.state !== 'stagger' && !(f.state === 'attack' && f.t > f.move.wind * 0.75 && m.poise < 2)) { set(f, 'hurt'); emit('hurt', f, { up: 1.5, force: 0.5 }); }
   }
+  function rage(f) { f.hp = f.maxHp * 0.5; f.phase = 2; f.poise = 0; f.roared = false; set(f, 'intro'); f.t = 0.7; f.vx = f.vz = 0; f.air = false; f.y0 = 0; sim.shots = sim.shots.filter(s => s.from !== f); emit('gong', f, { force: 1 }); }
   function kill(f, m) {
-    f.hp = 0; f.dead = true; f.vx = f.vz = 0; set(f, 'dead'); sim.kills++; const k = m.poise >= 4 ? 3.6 : 2.3; f.impulse = { x: f.hurtX * k, y: m.arc === 'rise' ? 2 : 0.7, z: f.hurtZ * k };
+    f.hp = 0; f.dead = true; f.vx = f.vz = 0; set(f, 'dead'); sim.kills++; const k = m.poise >= 4 ? 4.2 : 2.9; f.impulse = { x: f.hurtX * k, y: m.arc === 'rise' ? 2 : 0.7, z: f.hurtZ * k };
     emit('die', f, { up: 1.4, force: 1 }); if (hero.lock === f) hero.lock = null; if (f.kind === 'boss') { sim.slow = 2.2; sim.shake = 1; }
   }
   function hitHero(a, m, shot) {
@@ -121,14 +123,14 @@ export function createSim({ level = 1, seed = 7, obstacles = [] } = {}) {
     const src = shot ? shot.from : a;
     if (h.blocking && !back && h.blockT < L.parry && m.parry) {
       sim.parries++; set(h, 'parry'); h.stamina = Math.min(100, h.stamina + 18); sim.pause = 0.08; sim.shake = Math.max(sim.shake, 0.35); emit('clang', h, { up: 1.3, force: 1, attacker: a.kind }); h.blockT = 0.0; h.streak++;
-      if (shot) return 'parry'; a.poise += a.kind === 'boss' ? 5 : 99; push(a, h.x, h.z, 0.5);
+      if (shot) return 'parry'; a.poise += a.kind === 'boss' ? 5 : 99; push(a, h.x, h.z, 0.9); a.hits++; a.hurtArc = '';
       if (a.poise >= a.k.balance) { a.poise = 0; set(a, 'stagger'); a.stag = a.kind === 'boss' ? 2.8 : 1.5; emit('break', a, { up: 1.2, force: 1 }); } return 'parry';
     }
     if (h.blocking && !back && m.block) {
-      h.stamina -= m.dmg * 1.15 * Math.sqrt(L.hurt); h.rest = 0.7; push(h, a.x, a.z, 0.4); h.vx += h.hurtX * 1.6; h.vz += h.hurtZ * 1.6; sim.shake = Math.max(sim.shake, 0.25); emit('block', h, { up: 1.2, force: clamp(m.dmg / 30, 0.3, 1), attacker: a.kind });
+      h.stamina -= m.dmg * 1.15 * Math.sqrt(L.hurt); h.rest = 0.7; h.hits++; h.hurtArc = ''; push(h, a.x, a.z, 0.4); h.vx += h.hurtX * 1.6; h.vz += h.hurtZ * 1.6; sim.shake = Math.max(sim.shake, 0.25); emit('block', h, { up: 1.2, force: clamp(m.dmg / 30, 0.3, 1), attacker: a.kind });
       if (h.stamina <= 0) { h.stamina = 0; h.blocking = false; set(h, 'stagger'); h.stag = 1.1; emit('break', h, { up: 1.2, force: 1 }); } return 'block';
     }
-    const dmg = m.dmg * L.hurt; h.hp -= dmg; h.streak = 0; push(h, a.x, a.z, clamp(m.dmg / 34, 0.3, 1)); sim.shake = Math.max(sim.shake, 0.3 + m.dmg / 60); sim.pause = 0.06;
+    const dmg = m.dmg * L.hurt; h.hp -= dmg; h.streak = 0; h.hits++; h.hurtArc = m.arc; push(h, a.x, a.z, clamp(m.dmg / 34, 0.3, 1)); sim.shake = Math.max(sim.shake, 0.3 + m.dmg / 60); sim.pause = 0.06;
     emit('flesh', h, { up: 1.2, force: clamp(m.dmg / 36, 0.3, 1), arc: m.arc, attacker: src?.kind }); emit('hurt', h, { up: 1.5, force: clamp(m.dmg / 36, 0.3, 1) });
     if (h.hp <= 0) { h.hp = 0; die({ x: h.hurtX * (2 + m.dmg / 16), y: 0.9, z: h.hurtZ * (2 + m.dmg / 16) }); return 'hit'; }
     h.blocking = false; h.queue = null; if (m.dmg >= 40) { set(h, 'stagger'); h.stag = 0.8; } else set(h, 'hurt'); return 'hit';
@@ -201,7 +203,7 @@ export function createSim({ level = 1, seed = 7, obstacles = [] } = {}) {
   const PLAN = { ronin: [['cutR', 0, 2.7, 3], ['cutL', 0, 2.5, 2], ['chop', 0, 2.8, 2]], spearman: [['stab', 1.8, 4, 4], ['sweep', 0, 3, 2]], shadow: [['star', 4, 15, 4], ['kick', 0, 1.7, 5]] };
   const KEEP_OFF = { ronin: [2.6, 4.2], spearman: [3.2, 4.9], shadow: [6.5, 10], boss: [3.4, 6] };
   const FOLLOW = { cutR: ['cutL', 0.62], stab: ['stab2', 0.55], cutL: ['chop', 0.25], bossR: ['bossL', 0.8], bossL: ['bossOver', 0.45] };
-  function begin(f, name) { const m = MOVES[name], q = L.pace * (f.kind === 'boss' && f.phase > 1 ? 1.14 : 1); f.pace = q; set(f, 'attack', m); f.sx = f.x; f.sz = f.z; f.next = null; if (f.kind === 'boss' && m.dmg > 35) emit('grunt', f, { up: 2, force: 0.8 }); }
+  function begin(f, name) { const m = MOVES[name], q = L.pace * (f.kind === 'boss' && f.phase > 1 ? 1.14 : 1); f.pace = q; set(f, 'attack', m); f.sx = f.x; f.sz = f.z; f.next = null; if (!m.block || m.wave) emit('warn', f, { up: 1.6 }); if (f.kind === 'boss' && m.dmg > 35) emit('grunt', f, { up: 2, force: 0.8 }); }
   function choose(f, d) {
     let L0; if (f.kind === 'boss') { const p2 = f.phase > 1; L0 = [['bossR', 0, 4.4, 4], ['bossOver', 0, 4.6, 2], ['bossThrust', 3, 7.5, 3], ['bossSweep', 0, 3.6, p2 ? 3 : 1], ['bossLeap', 4.5, 13, p2 ? 5 : 2], ['bossSlam', 3, 12, p2 ? 5 : 0]]; } else L0 = PLAN[f.kind];
     let sum = 0; for (const p of L0) if (d >= p[1] && d <= p[2]) sum += p[0] === f.lastMove ? p[3] * 0.4 : p[3]; if (!sum) return null;
@@ -239,7 +241,6 @@ export function createSim({ level = 1, seed = 7, obstacles = [] } = {}) {
     } else if (f.state === 'block') { drive(f, f.hurtX * 0.8, f.hurtZ * 0.8, 12); turn(f, yawTo(f, h), 8); if (f.t > 0.4) { set(f, 'move'); f.think = Math.min(f.think, 0.1); } }
     else if (f.state === 'hurt') { const k = Math.max(0, 1 - f.t / 0.22) * 2.6 * f.hurtF; f.vx = f.hurtX * k; f.vz = f.hurtZ * k; if (f.t > 0.35) { set(f, 'move'); f.think = Math.min(f.think, rnd(0.15, 0.7) * L.wait); } }
     else if (f.state === 'stagger') { const k = Math.max(0, 1 - f.t / 0.4) * 2.4 * f.hurtF; f.vx = f.hurtX * k; f.vz = f.hurtZ * k; if (f.t > f.stag) { set(f, 'move'); f.think = 0.35; } }
-    if (f.kind === 'boss' && f.phase === 1 && f.hp < f.maxHp * 0.5 && f.state === 'move') { f.phase = 2; f.roared = false; set(f, 'intro'); f.t = 0.7; f.vx = f.vz = 0; f.air = false; f.y0 = 0; emit('gong', f, { force: 1 }); }
     if (f.state !== 'attack') { f.air = false; f.y0 = 0; }
     go(f, f.vx * DT, f.vz * DT); stand(f); if (f.y0) f.y += f.y0; else strides(f);
   }
