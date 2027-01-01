@@ -5,4 +5,5 @@ export const GAMES = [
   { id: 'maze', title: 'Maze Mouse', load: () => import('../maze/main.js') },
   { id: 'rocks', title: 'Rock Blaster', load: () => import('../rocks/main.js') },
   { id: 'bricks', title: 'Brick Breaker', load: () => import('../bricks/main.js') },
+  { id: 'crawler', title: 'Garden Crawler', load: () => import('../crawler/main.js') },
 ];
