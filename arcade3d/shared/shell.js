@@ -1,7 +1,7 @@
 // The frame around every game: picture, menu, settings, input, sound, automatic picture quality. A game only brings rules and things to see.
 // ?g=girder game, ?bot=1 autopilot, ?q=0..11 fixed picture quality, ?still no own loop (tests), ?mute, and what the game reads from S.par
 import * as THREE from 'three';
-import { setupEnvironment, SUN_COLOR, SUN_INTENSITY, SKY_COLOR, AMBIENT_INTENSITY } from './env.js';
+import { setupEnvironment, SUN_UNIFORMS, SUN_COLOR, SUN_INTENSITY, SKY_COLOR, AMBIENT_INTENSITY } from './env.js';
 import { createPost } from './post.js';
 import { createFx } from './fx.js';
 import { createSky } from './sky.js';
@@ -43,8 +43,8 @@ let game = null, mod = null, state = 'load', left = 0, last = 0, longest = 0, fr
 const S = { THREE, par, BOT, ctx, renderer, scene, camera, env, post, fx, sound, hud, input, opts, parts, punch, shake(k) { shove.q = Math.max(shove.q, k); }, slow(t) { slow = Math.max(slow, t); }, cut() { post.cut(); watch.skip = Math.max(watch.skip, .4); }, film(on) { document.body.classList.toggle('film', on); }, fade: post.uniforms.fade, damage: post.uniforms.damage,
   /** The game has ended: note the points, back to the menu. */
   over(score) { const k = mod.id + opts.level; if (score > (opts.best[k] || 0)) { opts.best[k] = score; keep(); } toMenu(); }, best: () => opts.best[mod.id + opts.level] || 0, get state() { return state; },
-  /** Other light than the sunrise. sun, sky: [r, g, b] against the sunrise, air: false = space, environment: what metal mirrors, grade: [r, g, b, colour] of the film, clear: metres before the camera without ground mist. */
-  light({ sun = [1, 1, 1], sky = [1, 1, 1], air = true, environment = null, grade = [1, 1, 1, 1], far = 60, clear = 0 } = {}) { post.uniforms.clear.value = clear; env.sun.color.setRGB(SUN_COLOR.r * sun[0], SUN_COLOR.g * sun[1], SUN_COLOR.b * sun[2]); env.sun.intensity = SUN_INTENSITY; env.hemi.color.setRGB(SKY_COLOR.r * sky[0], SKY_COLOR.g * sky[1], SKY_COLOR.b * sky[2]); env.hemi.intensity = AMBIENT_INTENSITY; scene.fog = air ? fog0 : null; scene.environment = environment || environment0; post.setAir(air, far); post.uniforms.grade.value.set(...grade); },
+  /** Other light than the sunrise. sun, sky: [r, g, b] against the sunrise, air: false = space, environment: what metal mirrors, grade: [r, g, b, colour] of the film, dome: sky and air against the sunrise (dark ones show stars), clear: metres before the camera without ground mist. */
+  light({ sun = [1, 1, 1], sky = [1, 1, 1], air = true, environment = null, grade = [1, 1, 1, 1], far = 60, clear = 0, dome = [1, 1, 1] } = {}) { SUN_UNIFORMS.hazeDim.value.set(dome); post.uniforms.clear.value = clear; env.sun.color.setRGB(SUN_COLOR.r * sun[0], SUN_COLOR.g * sun[1], SUN_COLOR.b * sun[2]); env.sun.intensity = SUN_INTENSITY; env.hemi.color.setRGB(SKY_COLOR.r * sky[0], SKY_COLOR.g * sky[1], SKY_COLOR.b * sky[2]); env.hemi.intensity = AMBIENT_INTENSITY; scene.fog = air ? fog0 : null; scene.environment = environment || environment0; post.setAir(air, far); post.uniforms.grade.value.set(...grade); },
   /** Mountains, forest and morning sky, shared by the games that stand in them. */
   async land() { if (parts.land) { for (const k of ['sky', 'land', 'forest']) parts[k].object3D.visible = true; return; } const { createLand } = await import('./land.js'), { createForest } = await import('./forest.js'); parts.sky.object3D.visible = true; await add('land', createLand); await add('forest', createForest); } };
 async function add(n, f) { const p = await f(ctx); parts[n] = p; scene.add(p.object3D); ctx.progress(n, 1); await nap(); return p; }

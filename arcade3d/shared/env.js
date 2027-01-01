@@ -90,8 +90,9 @@ export const HAZE = { far, sun: glow, density: 0.00032, valley: 0.0013, valleyTo
 const f = n => { const s = (+n).toFixed(5); return s; }, v3 = (...a) => `vec3(${a.map(f).join(',')})`, sunV = v3(...SUN_DIR.toArray());
 /** vec3 hazeApply(vec3 linearColour, vec3 worldPos, vec3 cameraPos): for own shaders. hazeSky + hazeSun = hazeColour(direction from the camera). */
 export const HAZE_GLSL = /* glsl */`
-vec3 hazeSky(vec3 dir) { float m = dot(dir, ${sunV}); return max(${v3(...hazeFit[0])} + ${v3(...hazeFit[1])} * m * m, 0.0) * (0.72 + 0.28 * smoothstep(-0.25, 0.3, dir.y)); }
-vec3 hazeSun(vec3 dir) { float m = max(dot(dir, ${sunV}), 0.0), m2 = m * m, m6 = m2 * m2 * m2; return max(${v3(...hazeFit[2])} * m6 + ${v3(...hazeFit[3])} * pow(m6, 8.0), 0.0); }
+uniform vec3 hazeDim; // sky and air against the sunrise: [1, 1, 1] by day
+vec3 hazeSky(vec3 dir) { float m = dot(dir, ${sunV}); return hazeDim * max(${v3(...hazeFit[0])} + ${v3(...hazeFit[1])} * m * m, 0.0) * (0.72 + 0.28 * smoothstep(-0.25, 0.3, dir.y)); }
+vec3 hazeSun(vec3 dir) { float m = max(dot(dir, ${sunV}), 0.0), m2 = m * m, m6 = m2 * m2 * m2; return hazeDim * max(${v3(...hazeFit[2])} * m6 + ${v3(...hazeFit[3])} * pow(m6, 8.0), 0.0); }
 vec3 hazeColour(vec3 dir) { return hazeSky(dir) + hazeSun(dir); }
 float hazeDepth(vec3 wp, vec3 cam) { // optical depth between two points: thin air everywhere, thick air in the valleys
   float dist = distance(wp, cam), k = 1.0 / ${f(HAZE.falloff)};
@@ -117,7 +118,7 @@ vec3 skyLight(vec3 d) {
   vec2 h = normalize(d.xz + 1e-6); float p = acos(clamp(dot(h, normalize(${sunV}.xz)), -1.0, 1.0)), e = asin(clamp(d.y, 0.0, 1.0)), m = dot(d, ${sunV});
   vec2 uv = (vec2(pow(p / 3.14159265, 1.0 / 1.5) * ${TW - 1}.0, sqrt(e / 1.5707963) * ${TV - 1}.0) + 0.5) / vec2(${TW}.0, ${TV}.0);
   float phase = 3.0 / (8.0 * 3.14159265) * 0.36 * (1.0 + m * m) / (2.64 * pow(1.64 - 1.6 * m, 1.5));
-  return textureLod(skyA, uv, 0.0).rgb + textureLod(skyB, uv, 0.0).rgb * phase;
+  return (textureLod(skyA, uv, 0.0).rgb + textureLod(skyB, uv, 0.0).rgb * phase) * hazeDim;
 }`;
 
 // ---- the shadows of the sun ----
@@ -128,7 +129,7 @@ const byRef = t => (t.clone = () => t, t); // three copies the uniforms of its m
 const maps = RANGES.map(() => { const d = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType); d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; return byRef(d); });
 const land = byRef(new THREE.DataTexture(new Uint16Array(2).fill(THREE.DataUtils.toHalfFloat(-9999)), 1, 1, THREE.RGFormat, THREE.HalfFloatType)); land.minFilter = land.magFilter = THREE.LinearFilter; land.needsUpdate = true;
 export const SUN_UNIFORMS = {
-  sunMap0: { value: maps[0] }, sunMap1: { value: maps[1] }, sunMap2: { value: maps[2] }, sunMatrix: { value: new Float32Array(48) },
+  hazeDim: { value: new Float32Array([1, 1, 1]) }, sunMap0: { value: maps[0] }, sunMap1: { value: maps[1] }, sunMap2: { value: maps[2] }, sunMatrix: { value: new Float32Array(48) },
   sunBox: { value: new Float32Array(12) },            // per map: 1 / width, 1 / height, 1 / depth (per metre), size of a texel in metres
   sunNoise: { value: new Float32Array([0, 1, 0, 0]) }, // turn of the sampling pattern, 1 = soft edges that need TAA, 0 = plain
   landShade: { value: land }, landRect: { value: new Float32Array([0, 0, 0, 0]) }, // height below which the mountains take the sun; ground height
@@ -236,7 +237,7 @@ export let ENV = null;
 let environment = null;
 /** A small picture of sky and ground for reflections. Without the sun itself: that is the light's part. */
 function makeEnvironment(renderer) {
-  const s = new THREE.Scene(), m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, toneMapped: false, uniforms: { ...SKY_UNIFORMS }, vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  const s = new THREE.Scene(), m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, toneMapped: false, uniforms: { ...SKY_UNIFORMS, hazeDim: { value: new Float32Array([1, 1, 1]) } }, vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: HAZE_GLSL + SKY_TABLE_GLSL + `varying vec3 d; void main() { vec3 n = normalize(d); vec3 g = mix(vec3(0.17, 0.15, 0.13), hazeColour(normalize(vec3(n.x, 0.02, n.z))) * 0.75, exp(n.y * 5.0));
       gl_FragColor = vec4(min(n.y > 0.0 ? skyLight(n) * ${f(1.2)} : g, 3.0), 1.0); }` });
   s.add(new THREE.Mesh(new THREE.SphereGeometry(5, 32, 24), m));

@@ -103,7 +103,7 @@ export async function createLand(ctx) {
   for (const d of DATA) { maps.push(d.q.slice()); await nap(); }
   const tex = (data, w, h, format, type, internal, filter, mips) => { const t = new THREE.DataTexture(data, w, h, format, type); if (internal) t.internalFormat = internal; t.minFilter = mips ? THREE.LinearMipmapLinearFilter : filter; t.magFilter = filter; t.generateMipmaps = !!mips; t.unpackAlignment = 1; if (mips) t.anisotropy = 4; t.needsUpdate = true; return t; };
   const up = async t => { const a = performance.now(); renderer.initTexture(t); maxStep = Math.max(maxStep, performance.now() - a); await nap(); return t; };
-  const U = { uLandBase: { value: new THREE.Vector3(...DATA.map(d => d.base)) }, uEye: { value: new THREE.Vector4() }, uReach: { value: 2.6 }, uTrees: { value: 1500 }, ...LAND_LIGHT_UNIFORMS };
+  const U = { uLandBase: { value: new THREE.Vector3(...DATA.map(d => d.base)) }, uEye: { value: new THREE.Vector4() }, uReach: { value: 2.6 }, uTrees: { value: 1500 }, ...LAND_LIGHT_UNIFORMS, hazeDim: SUN_UNIFORMS.hazeDim };
   for (let m = 0; m < 3; m++) U['uLand' + m] = { value: await up(tex(DATA[m].q, MAPS[m].n, MAPS[m].n, THREE.RedIntegerFormat, THREE.UnsignedShortType, 'R16UI', THREE.NearestFilter)) };
   for (const [kind, name] of [['rock', 'Rock'], ['earth', 'Earth'], ['leaves', 'Leaf']]) { // the pictures of the materials part, shared: they get sharper there and so here
     const s = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }; ctx.materials.surface(kind).onBeforeCompile(s); U[`u${name}C`] = s.uniforms.uSfC; U[`u${name}N`] = s.uniforms.uSfR; }

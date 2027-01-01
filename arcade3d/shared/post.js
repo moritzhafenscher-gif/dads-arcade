@@ -88,7 +88,7 @@ export function createPost({ renderer, scene, camera, quality = 11 }) {
     }
     void main() { float z = texelFetch(halfZ, ivec2(gl_FragCoord.xy), 0).r; vec3 v = viewPos(uv0, 1.0); float k = length(v), D = min(z * k, 620.0); vec3 dir = mat3(camWorld) * v / k;
       float m = dot(dir, SUN_TO), g = fract(ign(gl_FragCoord.xy) + frame * 0.6180340), ph = 0.0796 * (0.55 * (1.0 - 0.49) / pow(1.49 - 1.4 * m, 1.5) + 0.45); // forward lobe and an even part (light scattered twice)
-      vec3 sun = ${`vec3(${SUN_COLOR.toArray().map(c => (c * SUN_INTENSITY).toFixed(3))})`} * ph, sky = skyIrradiance(vec3(0.0, 1.0, 0.0)) * 0.17, hs0 = hazeSun(dir), hs = mix(vec3(lum(hs0)), hs0, 0.35), L = vec3(0.0); float T = 1.0, B = 0.0, t0 = 0.0;
+      vec3 sun = ${`vec3(${SUN_COLOR.toArray().map(c => (c * SUN_INTENSITY).toFixed(3))})`} * hazeDim * ph, sky = hazeDim * skyIrradiance(vec3(0.0, 1.0, 0.0)) * 0.17, hs0 = hazeSun(dir), hs = mix(vec3(lum(hs0)), hs0, 0.35), L = vec3(0.0); float T = 1.0, B = 0.0, t0 = 0.0;
       for (int i = 0; i < mistSteps; i++) { float u = (float(i) + 1.0) / float(mistSteps), t1 = D * u * (0.25 + 0.75 * u), dt = t1 - t0; vec3 p = camPos + dir * (t0 + dt * g); t0 = t1;
         float s = sunShadowFast(p), b = bank(p) * smoothstep(clear, clear * 3.0 + 0.01, t0 - dt + dt * g), air = ${HAZE.density.toFixed(5)} + ${HAZE.valley.toFixed(5)} * min(exp(-(p.y - (${HAZE.valleyTop.toFixed(1)})) / ${HAZE.falloff.toFixed(1)}), 3.0);
         float q = exp(-b * dt); L += T * (1.0 - q) * (sun * s + sky); T *= q; L -= hs * (1.0 - s) * air * dt * exp(-B) * T; B += air * dt; }
