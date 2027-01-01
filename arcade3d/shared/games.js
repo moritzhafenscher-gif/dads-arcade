@@ -7,4 +7,6 @@ export const GAMES = [
   { id: 'bricks', title: 'Brick Breaker', load: () => import('../bricks/main.js') },
   { id: 'crawler', title: 'Garden Crawler', load: () => import('../crawler/main.js') },
   { id: 'shield', title: 'City Shield', load: () => import('../shield/main.js') },
+  { id: 'siege', title: 'Night Siege', load: () => import('../siege/main.js') },
+  { id: 'hop', title: 'Hop Home', load: () => import('../hop/main.js') },
 ];
