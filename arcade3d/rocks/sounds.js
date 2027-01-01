@@ -1,0 +1,15 @@
+// Sounds of Rock Blaster, all computed: guns, stone that bursts, a fence of light.
+import { S, buf, noise, pink, add, shape, map, lp, hp, bp, ring, grains, thump, done, loop, wander, pickBank, TAU } from '../shared/sound-dsp.js';
+import { take, sweep, si, sq, chime } from '../shared/band.js';
+const { sin, exp, min, PI, pow, tanh, ceil } = Math;
+const shot = (k, r) => { const o = buf(.3); add(o, lp(sweep(.26, t => 210 + (1250 + 80 * k) * exp(-t / .03), t => exp(-t / .05), sq), t => 800 + 5200 * exp(-t / .045)), .5); add(o, sweep(.28, t => 80 + 240 * exp(-t / .03), t => exp(-t / .07), si), 1); return done([map(o, v => tanh(v * 1.4))]); };
+const crack = (k, r) => { const o = buf(1.5); thump(o, 0, 620, .03, 2, r); add(o, shape(lp(noise(ceil(1.2 * S), r), t => 180 + 3400 * exp(-t / .07)), t => min(1, t / .002) * exp(-t / .2)), 1.5); grains(o, .02, 1.1, u => 260 * (1 - u) ** 2, 500, 3800, u => 1.1 * (1 - u), r, .004); add(o, sweep(1, t => 40 + 70 * exp(-t / .07), t => exp(-t / .2), si), 1.2); return done([map(o, v => tanh(v * 1.4))]); };
+const chip = (k, r) => { const o = buf(.35); thump(o, 0, 1500, .006, 1.4, r); grains(o, .003, .2, u => 240 * (1 - u), 900, 5200, u => .8 * (1 - u), r, .002); return done([o]); };
+const knock = (k, r) => { const o = buf(.9); thump(o, 0, 190 + 30 * k, .05, 2.2, r); grains(o, .01, .5, u => 130 * (1 - u), 250, 1800, u => .7 * (1 - u), r, .006); return done([o]); };
+const fence = (k, r) => { const o = buf(.7); add(o, sweep(.6, t => 140 + 420 * exp(-t / .05), t => exp(-t / .14), p => si(p + .9 * si(p * 3.02))), .8); add(o, shape(hp(noise(ceil(.3 * S), r), 3800), t => exp(-t / .04)), .4); return done([o]); };
+const warp = (k, r) => { const L = 1.1, n = ceil(L * S); return done([add(shape(bp(pink(n, r), t => 300 + 3600 * (t / L) ** 2, 1), t => sin(PI * t / L)), sweep(L, t => 90 + 800 * (t / L) ** 3, t => sin(PI * t / L) * .5, si))]); };
+const raid = () => done([sweep(1.4, t => 420 + 190 * sin(TAU * 5 * t), t => sin(PI * t / 1.4) * .8, p => si(p + .6 * si(p * 1.5)))]);
+const foe = (k, r) => done([sweep(.4, t => 480 - 600 * t + 40 * sin(TAU * 38 * t), t => min(1, t / .01) * exp(-t / .11), p => si(p + .8 * si(p * .5)))]);
+const engine = (k, r) => loop([0, 1].map(() => { const L = 4.2, o = buf(L), w = wander(r, 7, L); add(o, shape(bp(pink(o.length, r), 210, .6), t => .8 + .2 * w(t)), 1.4); return add(o, sweep(L - .01, t => 55 + .8 * w(t), () => 1, p => si(p) + .5 * si(p * 2)), .30); }), 3.2);
+const hum = (k, r) => loop([0, 1].map(j => { const L = 6, w = wander(r, 3, L), x = sweep(L - .01, t => 41 + .7 * w(t) + .2 * j, () => 1); return add(lp(x, t => 170 + 90 * w(t)), bp(x, 540, 5), .12); }), 4.6);
+export const BANK = [...pickBank('tick', 'rmOpen'), ['shot', 4, shot], ['crack', 4, crack], ['chip', 4, chip], ['knock', 4, knock], ['fence', 2, fence], ['warp', 1, warp], ['raid', 1, raid], ['foe', 2, foe], ['engine', 1, engine], ['hum', 1, hum], ['pod', 1, () => chime([0, 4, 7, 11, 14], 587, .055)], ['shield', 1, () => chime([0, 12], 430, .02, .5, .5)], ...take('blast', 'boom', 'win', 'life', 'gem', 'sad', 'kick', 'snare', 'hat', 'bassS', 'pluck', 'pad', 'tom')];
