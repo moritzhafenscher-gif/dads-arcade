@@ -13,17 +13,17 @@ export async function loadFigures(url) {
   } return out;
 }
 /** glow: colour that shines by itself. fine: 1 = a man, smaller = finer grain (kitten), bigger = coarse (robot). */
-export function figureMaterial({ glow = null, fine = 1, color = 0xffffff } = {}) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, color }); if (glow) { m.emissive.set(glow); m.emissiveIntensity = 1; }
-  m.userData.hot = { value: 1 }; m.customProgramCacheKey = () => 'figure'; const u = { uFine: { value: fine }, uHot: m.userData.hot };
+export function figureMaterial({ glow = null, fine = 1, color = 0xffffff, lit = false, flap = null } = {}) { // lit: the second surface channel means glow. flap: [turns per second, height, free from x] wings that beat
+  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, color }); if (glow || lit) { m.emissive.set(glow || 0xffffff); m.emissiveIntensity = 1; } m.userData.time = { value: 0 };
+  m.userData.hot = { value: 1 }; m.customProgramCacheKey = () => 'figure' + (lit ? 'L' : '') + (flap ? 'F' : ''); const u = { uFine: { value: fine }, uHot: m.userData.hot, uNow: m.userData.time, uFlap: { value: flap ? new THREE.Vector3(...flap) : null } };
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u); const put = (t, k, x) => { if (!t.includes(k)) throw new Error('figure: three changed, ' + k); return t.replace(k, k + '\n' + x); };
-    s.vertexShader = put(put(s.vertexShader, '#include <common>', 'attribute vec4 aCol, aSkin; varying vec4 vCol, vSkin; varying vec3 vBind, vBindN;'), '#include <begin_vertex>', 'vCol = vec4(aCol.rgb * aCol.rgb, aCol.a); vSkin = aSkin; vBind = position; vBindN = normal;');
+    s.vertexShader = put(put(s.vertexShader, '#include <common>', 'attribute vec4 aCol, aSkin; varying vec4 vCol, vSkin; varying vec3 vBind, vBindN;' + (flap ? 'uniform vec3 uFlap; uniform float uNow;' : '')), '#include <begin_vertex>', 'vCol = vec4(aCol.rgb * aCol.rgb, aCol.a); vSkin = aSkin; vBind = position; vBindN = normal;' + (flap ? 'transformed.y += uFlap.y * pow(max(abs(position.x) - uFlap.z, 0.0), 1.35) * sin(6.2832 * uFlap.x * uNow - abs(position.x) * 0.9 + modelMatrix[3].x * 0.13 + modelMatrix[3].y * 0.21);' : ''));
     let f = put(s.fragmentShader, '#include <common>', `varying vec4 vCol, vSkin; varying vec3 vBind, vBindN; uniform float uFine, uHot; float fgN(vec3 p) { vec3 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); uvec3 c = uvec3(ivec3(i)) * uvec3(1597334673u, 3812015801u, 2798796415u);
       #define FGH(a, b, d) (float(((c.x + a * 1597334673u) ^ (c.y + b * 3812015801u) ^ (c.z + d * 2798796415u)) * 1597334673u >> 8) / 16777215.0)
       return mix(mix(mix(FGH(0u,0u,0u), FGH(1u,0u,0u), f.x), mix(FGH(0u,1u,0u), FGH(1u,1u,0u), f.x), f.y), mix(mix(FGH(0u,0u,1u), FGH(1u,0u,1u), f.x), mix(FGH(0u,1u,1u), FGH(1u,1u,1u), f.x), f.y), f.z) * 2.0 - 1.0; }
       float fgRough, fgMetal, fgAO, fgH;`);
-    f = put(f, '#include <color_fragment>', `{ vec3 P = vBind / uFine, N = normalize(vBindN); float w = max(length(dFdx(P)), length(dFdy(P))), f1 = 1.0 - smoothstep(0.0015, 0.004, w), f2 = 1.0 - smoothstep(0.0005, 0.0013, w), cloth = vSkin.y;
+    f = put(f, '#include <color_fragment>', `{ vec3 P = vBind / uFine, N = normalize(vBindN); float w = max(length(dFdx(P)), length(dFdy(P))), f1 = 1.0 - smoothstep(0.0015, 0.004, w), f2 = 1.0 - smoothstep(0.0005, 0.0013, w), cloth = ${lit ? '0.0' : 'vSkin.y'};
       float a = fgN(P * 26.0), b = f1 > 0.0 ? fgN(P * 190.0) * f1 : 0.0, c = f2 > 0.0 ? fgN(P * 620.0) * f2 : 0.0; vec3 col = vCol.rgb * (1.0 + 0.16 * a + 0.10 * b + 0.10 * c);
       // weave: two threads, seen from the side the cloth faces
       vec2 q = abs(N.x) > max(abs(N.y), abs(N.z)) ? P.zy : abs(N.y) > abs(N.z) ? P.xz : P.xy; vec2 k = q * 2300.0; float weave = (sin(k.x + k.y * 0.5) * 0.6 + sin(k.y) * 0.4) * f2 * cloth; col *= 1.0 + 0.16 * weave; 
@@ -32,7 +32,7 @@ export function figureMaterial({ glow = null, fine = 1, color = 0xffffff } = {})
       col = mix(col, rust, chip); fgRough = mix(vCol.a + 0.07 * a + 0.05 * b, 0.82, chip); fgMetal = vSkin.x * (1.0 - chip); fgAO = vSkin.w; fgH = (b * 0.00022 + c * 0.0002 * (0.4 + cloth) + weave * 0.00022 - chip * 0.0011 * f1 + 0.0005 * a * f1) * uFine; diffuseColor.rgb *= col * mix(vec3(1.0), vec3(0.62 + 0.38 * fgAO) , 0.7); }`);
     f = put(f, '#include <roughnessmap_fragment>', 'roughnessFactor = clamp(fgRough, 0.05, 1.0);'); f = put(f, '#include <metalnessmap_fragment>', 'metalnessFactor = fgMetal;');
     f = put(f, '#include <normal_fragment_maps>', `{ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float d = dot(sx, r1); vec3 g = sign(d) * (dFdx(fgH) * r1 + dFdy(fgH) * r2); normal = normalize(abs(d) * normal - g); }`);
-    f = put(f, '#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vCol.rgb * uHot;');
+    f = put(f, '#include <emissivemap_fragment>', lit ? 'totalEmissiveRadiance *= vCol.rgb * uHot * vSkin.y;' : 'totalEmissiveRadiance *= vCol.rgb * uHot;');
     s.fragmentShader = put(f, '#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= fgAO; reflectedLight.indirectSpecular *= fgAO * fgAO; ');
   }; return m;
 }

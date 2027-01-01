@@ -12,7 +12,7 @@ import * as THREE from 'three';
 const el = 13 * Math.PI / 180, az = 38 * Math.PI / 180; // low sun, ahead and to the left of the path
 export const SUN_DIR = new THREE.Vector3(-Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)); // points TO the sun
 export const SUN_COLOR = new THREE.Color(1.0, 0.72, 0.44), SUN_INTENSITY = 7.5; // linear; what the air below leaves of white sunlight
-export const SKY_COLOR = new THREE.Color(0.36, 0.5, 0.78), GROUND_COLOR = new THREE.Color(0.23, 0.17, 0.12), AMBIENT_INTENSITY = 1.15; // HemisphereLight: only its strength counts, the colour comes from the sky below
+export const SKY_COLOR = new THREE.Color(0.36, 0.5, 0.78), GROUND_COLOR = new THREE.Color(0.23, 0.17, 0.12), AMBIENT_INTENSITY = 1.15; // HemisphereLight: its colour and strength against these values tint the light of the sky below
 export const EXPOSURE = 0.95;               // renderer.toneMappingExposure with AgXToneMapping
 
 // ---- the air: Rayleigh, Mie and ozone, integrated once into small tables (km) ----
@@ -212,7 +212,7 @@ swap('lights_fragment_begin', '#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct 
 #elif ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )`);
 // ambient light from the sky's nine numbers; reflections get darker where something (aBake) has darkened the ambient light
 C.lights_pars_begin = SKY_GLSL + C.lights_pars_begin;
-swap('lights_pars_begin', 'vec3 irradiance = mix( hemiLight.groundColor, hemiLight.skyColor, hemiDiffuseWeight );', `vec3 irradiance = skyIrradiance( transformDirectionByInverseViewMatrix( normal, viewMatrix ) ) * hemiLight.skyColor.b * ${f(1 / (SKY_COLOR.b * AMBIENT_INTENSITY))};`);
+swap('lights_pars_begin', 'vec3 irradiance = mix( hemiLight.groundColor, hemiLight.skyColor, hemiDiffuseWeight );', `vec3 irradiance = skyIrradiance( transformDirectionByInverseViewMatrix( normal, viewMatrix ) ) * hemiLight.skyColor * ${v3(...SKY_COLOR.toArray().map(c => 1 / (c * AMBIENT_INTENSITY)))};`);
 C.lights_fragment_begin += `\n#if defined( RE_IndirectDiffuse ) && NUM_HEMI_LIGHTS > 0\n float openSky = max( irradiance.g, 1e-3 );\n#endif`;
 swap('lights_fragment_maps', 'irradiance += getIBLIrradiance( geometryNormal );', '#if NUM_HEMI_LIGHTS == 0\n irradiance += getIBLIrradiance( geometryNormal );\n#endif');
 swap('lights_fragment_maps', 'radiance += iblRadiance;', '#if defined( RE_IndirectDiffuse ) && NUM_HEMI_LIGHTS > 0\n iblRadiance *= smoothstep( 0.0, 0.9, irradiance.g / openSky );\n#endif\n radiance += iblRadiance;');

@@ -1,7 +1,7 @@
 // The frame around every game: picture, menu, settings, input, sound, automatic picture quality. A game only brings rules and things to see.
 // ?g=girder game, ?bot=1 autopilot, ?q=0..11 fixed picture quality, ?still no own loop (tests), ?mute, and what the game reads from S.par
 import * as THREE from 'three';
-import { setupEnvironment } from './env.js';
+import { setupEnvironment, SUN_COLOR, SUN_INTENSITY, SKY_COLOR, AMBIENT_INTENSITY } from './env.js';
 import { createPost } from './post.js';
 import { createFx } from './fx.js';
 import { createSky } from './sky.js';
@@ -17,7 +17,7 @@ const keep = () => { try { const { pause, ...o } = opts; localStorage.setItem('a
 const canvas = $('view'), renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(56, 1, .12, 9000), env = setupEnvironment(renderer, scene);
 const quality0 = par.has('q') ? +par.get('q') : opts.qual === 'auto' ? clamp(Math.round(opts.auto ?? 3), 0, 11) : +opts.qual, detailOf = q => clamp((q - 1) / 9, 0, 1);
 const post = createPost({ renderer, scene, camera, quality: quality0 }), fx = createFx(), sound = createSound(), input = createInput(canvas, opts);
-const load = {}, ctx = { renderer, scene, camera, detail: Math.max(.4, detailOf(quality0)), time: 5, player: new THREE.Vector3(SITE.x, SITE.y, SITE.z), playerS: 0, sun: env.sun, materials, progress: (n, v) => { load[n] = v; bar(); } };
+const fog0 = scene.fog, environment0 = scene.environment, load = {}, ctx = { renderer, scene, camera, detail: Math.max(.4, detailOf(quality0)), time: 5, player: new THREE.Vector3(SITE.x, SITE.y, SITE.z), playerS: 0, sun: env.sun, materials, progress: (n, v) => { load[n] = v; bar(); } };
 const NAMES = { materials: 'Mixing colours', land: 'Raising mountains', forest: 'Growing the forest', game: 'Building the game' }, parts = {};
 function bar() { let s = 0; for (const n in NAMES) s += load[n] || 0; $('load').querySelector('b').style.transform = `scaleX(${s / 4})`; const n = Object.keys(NAMES).find(n => !(load[n] >= 1)); if (n) $('load').querySelector('span').textContent = NAMES[n]; }
 
@@ -43,6 +43,8 @@ let game = null, mod = null, state = 'load', left = 0, last = 0, longest = 0, fr
 const S = { THREE, par, BOT, ctx, renderer, scene, camera, env, post, fx, sound, hud, input, opts, parts, punch, shake(k) { shove.q = Math.max(shove.q, k); }, slow(t) { slow = Math.max(slow, t); }, cut() { post.cut(); watch.skip = Math.max(watch.skip, .4); }, film(on) { document.body.classList.toggle('film', on); }, fade: post.uniforms.fade, damage: post.uniforms.damage,
   /** The game has ended: note the points, back to the menu. */
   over(score) { const k = mod.id + opts.level; if (score > (opts.best[k] || 0)) { opts.best[k] = score; keep(); } toMenu(); }, best: () => opts.best[mod.id + opts.level] || 0, get state() { return state; },
+  /** Other light than the sunrise. sun, sky: [r, g, b] against the sunrise, air: false = space, environment: what metal mirrors, grade: [r, g, b, colour] of the film. */
+  light({ sun = [1, 1, 1], sky = [1, 1, 1], air = true, environment = null, grade = [1, 1, 1, 1], far = 60 } = {}) { env.sun.color.setRGB(SUN_COLOR.r * sun[0], SUN_COLOR.g * sun[1], SUN_COLOR.b * sun[2]); env.sun.intensity = SUN_INTENSITY; env.hemi.color.setRGB(SKY_COLOR.r * sky[0], SKY_COLOR.g * sky[1], SKY_COLOR.b * sky[2]); env.hemi.intensity = AMBIENT_INTENSITY; scene.fog = air ? fog0 : null; scene.environment = environment || environment0; post.setAir(air, far); post.uniforms.grade.value.set(...grade); },
   /** Mountains, forest and morning sky, shared by the games that stand in them. */
   async land() { if (parts.land) { for (const k of ['sky', 'land', 'forest']) parts[k].object3D.visible = true; return; } const { createLand } = await import('./land.js'), { createForest } = await import('./forest.js'); parts.sky.object3D.visible = true; await add('land', createLand); await add('forest', createForest); } };
 async function add(n, f) { const p = await f(ctx); parts[n] = p; scene.add(p.object3D); ctx.progress(n, 1); await nap(); return p; }
@@ -61,7 +63,7 @@ async function choose(g) {
   const m = (await g.load()).default; mod = { ...m, id: g.id }; opts.game = g.id; keep(); document.querySelector('h1').textContent = m.title; $('lead').textContent = m.lead; $('go').textContent = m.go || 'Start'; document.documentElement.style.setProperty('--main', m.colors[0]); document.documentElement.style.setProperty('--lit', m.colors[1]); $('lives').style.setProperty('--life', `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'><path d='${m.life}'/></svg>`)}")`);
   $('levels').querySelectorAll('label').forEach(e => e.remove()); m.levels.forEach((n, i) => { const a = document.createElement('label'), b = document.createElement('input'), c = document.createElement('span'); b.type = 'radio'; b.name = 'level'; b.checked = i === opts.level; b.onchange = () => { opts.level = i; keep(); }; c.textContent = n; a.append(b, c); $('levels').append(a); });
   $('keys').replaceChildren(...[...m.keys, ['I', 'Show frames per second'], ['Esc', 'Pause']].map(([k, t]) => { const d = document.createElement('div'), a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = k; b.textContent = t; d.append(a, b); return d; }));
-  for (const k of ['sky', 'land', 'forest']) if (parts[k]) parts[k].object3D.visible = false; fx.wipe(); game = await m.create(S); scene.add(game.object3D); sound.setGame(game.sound); ctx.progress('game', 1); setDetail(detailOf(watch.q)); game.reset(opts.level); game.menu(0); await post.warm().catch(() => {});
+  for (const k of ['sky', 'land', 'forest']) if (parts[k]) parts[k].object3D.visible = false; fx.wipe(); S.light(); game = await m.create(S); ctx.progress('land', 1); ctx.progress('forest', 1); scene.add(game.object3D); sound.setGame(game.sound); ctx.progress('game', 1); setDetail(detailOf(watch.q)); game.reset(opts.level); game.menu(0); await post.warm().catch(() => {});
   toMenu(); $('load').hidden = true; document.body.classList.remove('loading'); watch.skip = 1;
 }
 function toMenu() { state = 'menu'; input.on = false; document.exitPointerLock?.(); document.body.classList.remove('play', 'film'); $('hud').hidden = true; $('pause').hidden = true; $('start').hidden = false; $('games').style.visibility = ''; hud.clear(); S.fade.value = 0; S.damage.value = 0; game.reset(opts.level); post.cut(); if (!BOT) $('go').focus({ preventScroll: true }); }

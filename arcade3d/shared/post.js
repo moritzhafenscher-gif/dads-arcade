@@ -51,7 +51,7 @@ export function createPost({ renderer, scene, camera, quality = 11 }) {
     color: { value: null }, depth: { value: null }, halfZ: { value: null }, ao: { value: null }, mist: { value: null }, vel: { value: null }, history: { value: null }, current: { value: null }, bloom: { value: null }, noise: { value: noise },
     nearFar: { value: new THREE.Vector2() }, size: { value: new THREE.Vector2() }, halfSize: { value: new THREE.Vector2() }, outSize: { value: new THREE.Vector2() }, jitter: { value: new THREE.Vector2() }, ray: { value: new THREE.Vector4() },
     camWorld: { value: new THREE.Matrix4() }, camPos: { value: new THREE.Vector3() }, back: { value: new THREE.Matrix4() }, frame: { value: 0 }, time: { value: 0 }, aoSteps: { value: 14 }, mistSteps: { value: 34 }, keep: { value: 0 }, step: { value: new THREE.Vector2() },
-    exposure: { value: EXPOSURE }, damage: { value: 0 }, fade: { value: 0 }, sharpen: { value: 0.5 }, bloomOn: { value: 1 }, grain: { value: 1 }, edgeAA: { value: 0 }, aoOn: { value: 1 }, mistOn: { value: 1 },
+    grade: { value: new THREE.Vector4(1, 1, 1, 1) }, exposure: { value: EXPOSURE }, damage: { value: 0 }, fade: { value: 0 }, sharpen: { value: 0.5 }, bloomOn: { value: 1 }, grain: { value: 1 }, edgeAA: { value: 0 }, aoOn: { value: 1 }, mistOn: { value: 1 },
   };
   const pick = (...k) => Object.fromEntries(k.map(n => [n, U[n]]));
 
@@ -136,8 +136,8 @@ export function createPost({ renderer, scene, camera, quality = 11 }) {
   const mUp = pass(pick('current', 'step'), /* glsl */`uniform sampler2D current; uniform vec2 step; void main() { vec3 c = vec3(0.0); for (int i = 0; i < 4; i++) c += 0.25 * texture(current, uv0 + (vec2(i & 1, i >> 1) * 2.0 - 1.0) * step).rgb; gl_FragColor = vec4(c * 0.72, 1.0); }`); mUp.blending = THREE.CustomBlending; mUp.blendSrc = mUp.blendDst = THREE.OneFactor; mUp.transparent = true;
 
   // film: sharpening with a limit, bloom, AgX, damage, grain, sRGB
-  const mFilm = pass({ ...pick('current', 'bloom', 'outSize', 'sharpen', 'bloomOn', 'grain', 'frame', 'damage', 'fade', 'edgeAA'), toneMappingExposure: U.exposure }, THREE.ShaderChunk.tonemapping_pars_fragment.replace(/#ifndef saturate[\s\S]*?#endif/, '') .replace(/^/, '#define saturate(a) clamp(a, 0.0, 1.0)\n') + /* glsl */`
-    uniform sampler2D current, bloom; uniform vec2 outSize; uniform float sharpen, bloomOn, grain, frame, damage, fade, edgeAA;
+  const mFilm = pass({ ...pick('current', 'bloom', 'outSize', 'sharpen', 'bloomOn', 'grain', 'frame', 'damage', 'fade', 'edgeAA', 'grade'), toneMappingExposure: U.exposure }, THREE.ShaderChunk.tonemapping_pars_fragment.replace(/#ifndef saturate[\s\S]*?#endif/, '') .replace(/^/, '#define saturate(a) clamp(a, 0.0, 1.0)\n') + /* glsl */`
+    uniform sampler2D current, bloom; uniform vec2 outSize; uniform vec4 grade; uniform float sharpen, bloomOn, grain, frame, damage, fade, edgeAA;
     vec3 T(vec2 o) { vec3 c = texture(current, uv0 + o / outSize).rgb; return c / (1.0 + max(c.r, max(c.g, c.b))); }
     float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     void main() { vec3 c = T(vec2(0.0)), n = T(vec2(0.0, 1.0)), s = T(vec2(0.0, -1.0)), e = T(vec2(1.0, 0.0)), w = T(vec2(-1.0, 0.0));
@@ -146,7 +146,7 @@ export function createPost({ renderer, scene, camera, quality = 11 }) {
         if (hi - lo > max(0.02, hi * 0.12)) { vec2 d = vec2(ln - ls, le - lw); d = vec2(-d.x, d.y).xy; d = d / (max(abs(d.x), abs(d.y)) + 1e-4); vec3 a = 0.5 * (T(d * 0.5) + T(-d * 0.5)), b = 0.5 * a + 0.25 * (T(d * 1.6) + T(-d * 1.6)); float lb = lum(b); c = lb < lo || lb > hi ? a : b; }
       } else { vec3 lo = min(c, min(min(n, s), min(e, w))), hi = max(c, max(max(n, s), max(e, w))), k = sqrt(clamp(min(lo, 1.0 - hi) / max(hi, 1e-3), 0.0, 1.0)) * -0.19 * sharpen; float q = min(k.r, min(k.g, k.b)); c = clamp((c + (n + s + e + w) * q) / (1.0 + 4.0 * q), lo * 0.92, hi * 1.05); } // never far past what is around it
       c /= max(1.0 - max(c.r, max(c.g, c.b)), 0.008); if (bloomOn > 0.5) c += texture(bloom, uv0).rgb * 0.16;
-      c = AgXToneMapping(c); vec2 q = uv0 - 0.5; float edge = dot(q * vec2(1.05, 1.0), q); c *= 1.0 - 0.22 * edge;
+      c = mix(vec3(lum(c)), c, grade.w) * grade.rgb; c = AgXToneMapping(c); vec2 q = uv0 - 0.5; float edge = dot(q * vec2(1.05, 1.0), q); c *= 1.0 - 0.22 * edge;
       c = mix(c, vec3(lum(c)) * vec3(1.0, 0.95, 0.93), damage * 0.5); c *= 1.0 - damage * smoothstep(0.04, 0.42, edge) * 0.85;
       float g = hash(gl_FragCoord.xy + fract(frame * 0.6180340) * 517.0) + hash(gl_FragCoord.yx + fract(frame * 0.7548777) * 911.0) - 1.0, l = lum(c);
       c = mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); c += g * (0.004 + 0.013 * grain * sqrt(l) * (1.0 - 0.7 * l)); gl_FragColor = vec4(c * (1.0 - fade), 1.0); }`);
@@ -182,13 +182,13 @@ export function createPost({ renderer, scene, camera, quality = 11 }) {
     let any = false;
     for (const [src, p] of tracked) { let o = src, vis = true; while (o.parent) { vis &&= o.visible; o = o.parent; } if (o !== scene) { untrack(src); continue; }
       if (src.isSkinnedMesh) { p.skeleton = src.skeleton; p.bindMatrix = src.bindMatrix; p.bindMatrixInverse = src.bindMatrixInverse; } p.geometry = src.geometry;
-      p.visible = vis && !p.userData.first && (!p.isSkinnedMesh || !!p.material.uniforms.oldBones.value) && camera.position.distanceToSquared(v3.setFromMatrixPosition(src.matrixWorld)) < 3600; any ||= p.visible; if (!p.visible) p.userData.first = !vis; }
+      p.visible = vis && !p.userData.first && (!p.isSkinnedMesh || !!p.material.uniforms.oldBones.value) && camera.position.distanceToSquared(v3.setFromMatrixPosition(src.matrixWorld)) < far2; any ||= p.visible; if (!p.visible) p.userData.first = !vis; }
     renderer.setRenderTarget(T.vel); renderer.setClearColor(0x000000, 0); renderer.clear(true, false, false);
     if (any) { const auto = renderer.autoClear; renderer.autoClear = false; renderer.render(velScene, camera); renderer.autoClear = auto; }
   }
 
   // ---- sizes ----
-  let W = 1, H = 1, T = null, Q = null, q = -1, frame = 0, fresh = true, seen = 0, time = 0; const v3 = new THREE.Vector3(), view = new THREE.Matrix4(), P0 = new THREE.Matrix4(), last = new THREE.Matrix4(), oldClear = new THREE.Color(), chain = [];
+  let air = true, far2 = 3600, W = 1, H = 1, T = null, Q = null, q = -1, frame = 0, fresh = true, seen = 0, time = 0; const v3 = new THREE.Vector3(), view = new THREE.Matrix4(), P0 = new THREE.Matrix4(), last = new THREE.Matrix4(), oldClear = new THREE.Color(), chain = [];
   function build() {
     if (T) for (const k in T) { T[k]?.depthTexture?.dispose(); T[k]?.dispose?.(); } chain.length = 0;
     const ow = Math.max(8, Math.round(W * Q.out)), oh = Math.max(8, Math.round(H * Q.out)), w = Math.max(8, Math.round(ow * Q.size)), h = Math.max(8, Math.round(oh * Q.size)), hw = Math.ceil(w / 2), hh = Math.ceil(h / 2);
@@ -200,7 +200,7 @@ export function createPost({ renderer, scene, camera, quality = 11 }) {
     U.size.value.set(w, h); U.halfSize.value.set(hw, hh); U.outSize.value.set(Q.taa ? ow : w, Q.taa ? oh : h); U.color.value = T.scene.texture; U.depth.value = depthTexture; U.halfZ.value = T.halfZ?.texture; U.vel.value = T.vel?.texture; fresh = true;
   }
   function setQuality(n) {
-    n = Math.max(0, Math.min(QUALITY.length - 1, Math.round(n))); if (n === q) return; q = n; Q = QUALITY[n];
+    n = Math.max(0, Math.min(QUALITY.length - 1, Math.round(n))); if (n === q) return; q = n; Q = air ? QUALITY[n] : { ...QUALITY[n], ao: 0, mist: 0 };
     U.aoSteps.value = Q.ao; U.mistSteps.value = Q.mist; U.aoOn.value = Q.ao ? 1 : 0; U.mistOn.value = Q.mist ? 1 : 0; U.bloomOn.value = Q.bloom; U.edgeAA.value = Q.taa ? 0 : 1; U.sharpen.value = 0.45 + 0.5 * (1 - Q.size * Q.out);
     SUN_UNIFORMS.sunNoise.value[1] = Q.taa; if (!Q.taa) SUN_UNIFORMS.sunNoise.value[0] = 0; ENV?.setShadowSize(Q.shadow); ENV?.setShadowRate(...Q.rate); if (T) build();
   }
@@ -232,8 +232,10 @@ export function createPost({ renderer, scene, camera, quality = 11 }) {
     renderer.toneMapping = tone; renderer.setClearColor(oldClear, clearA); camera.projectionMatrix.copy(P0); camera.projectionMatrixInverse.copy(P0).invert();
   }
   setQuality(quality);
-  return { render, setSize, setQuality, track, untrack, QUALITY, uniforms: { damage: U.damage, fade: U.fade, grain: U.grain, sharpen: U.sharpen }, targets: () => T, get quality() { return q; },
+  return { render, setSize, setQuality, track, untrack, QUALITY, uniforms: { damage: U.damage, fade: U.fade, grade: U.grade, grain: U.grain, sharpen: U.sharpen }, targets: () => T, get quality() { return q; },
     cut() { fresh = true; },
+    /** false in space: no mist, no ambient shade. far = how far away figures keep their true motion. */
+    setAir(on, far = 60) { far2 = far * far; if (on !== air) { air = on; const n = q; q = -1; setQuality(n); fresh = true; } },
     /** Build all shaders of the scene in the variant this pipeline draws with, without stopping the page. Then draw one picture behind the menu. */
     async warm() { if (!T) { const s = renderer.getDrawingBufferSize(new THREE.Vector2()); W = s.x; H = s.y; build(); } const old = renderer.getRenderTarget(); renderer.setRenderTarget(T.scene); const p = renderer.compileAsync(scene, camera); renderer.setRenderTarget(old); await p; },
   };
