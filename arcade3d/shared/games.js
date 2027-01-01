@@ -2,4 +2,5 @@
 export const GAMES = [
   { id: 'girder', title: 'Girder Climb', load: () => import('../girder/main.js') },
   { id: 'swarm', title: 'Star Swarm', load: () => import('../swarm/main.js') },
+  { id: 'maze', title: 'Maze Mouse', load: () => import('../maze/main.js') },
 ];

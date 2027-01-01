@@ -48,7 +48,7 @@ export function createPost({ renderer, scene, camera, quality = 11 }) {
   })();
 
   const U = { // shared by the passes
-    color: { value: null }, depth: { value: null }, halfZ: { value: null }, ao: { value: null }, mist: { value: null }, vel: { value: null }, history: { value: null }, current: { value: null }, bloom: { value: null }, noise: { value: noise },
+    color: { value: null }, depth: { value: null }, halfZ: { value: null }, ao: { value: null }, mist: { value: null }, clear: { value: 0 }, vel: { value: null }, history: { value: null }, current: { value: null }, bloom: { value: null }, noise: { value: noise },
     nearFar: { value: new THREE.Vector2() }, size: { value: new THREE.Vector2() }, halfSize: { value: new THREE.Vector2() }, outSize: { value: new THREE.Vector2() }, jitter: { value: new THREE.Vector2() }, ray: { value: new THREE.Vector4() },
     camWorld: { value: new THREE.Matrix4() }, camPos: { value: new THREE.Vector3() }, back: { value: new THREE.Matrix4() }, frame: { value: 0 }, time: { value: 0 }, aoSteps: { value: 14 }, mistSteps: { value: 34 }, keep: { value: 0 }, step: { value: new THREE.Vector2() },
     grade: { value: new THREE.Vector4(1, 1, 1, 1) }, exposure: { value: EXPOSURE }, damage: { value: 0 }, fade: { value: 0 }, sharpen: { value: 0.5 }, bloomOn: { value: 1 }, grain: { value: 1 }, edgeAA: { value: 0 }, aoOn: { value: 1 }, mistOn: { value: 1 },
@@ -78,8 +78,8 @@ export function createPost({ renderer, scene, camera, quality = 11 }) {
 
   // mist in the valleys. hazeApply in the materials holds the even, thin air. This adds the banks that lie on the ground, lit by the sun
   // where the shadow maps let it through, and takes the sun's share out of the even air where it is in shade: rays.
-  const mMist = pass({ ...pick('halfZ', 'halfSize', 'ray', 'mistSteps', 'frame', 'camWorld', 'camPos', 'time', 'noise'), ...SUN_UNIFORMS }, HAZE_GLSL + SKY_GLSL + SUN_SHADOW_GLSL + VIEW + /* glsl */`
-    uniform vec2 halfSize; uniform int mistSteps; uniform float frame, time; uniform mat4 camWorld; uniform vec3 camPos; uniform sampler2D noise;
+  const mMist = pass({ ...pick('halfZ', 'halfSize', 'ray', 'mistSteps', 'frame', 'camWorld', 'camPos', 'time', 'noise', 'clear'), ...SUN_UNIFORMS }, HAZE_GLSL + SKY_GLSL + SUN_SHADOW_GLSL + VIEW + /* glsl */`
+    uniform vec2 halfSize; uniform int mistSteps; uniform float frame, time; uniform mat4 camWorld; uniform vec3 camPos; uniform sampler2D noise; uniform float clear;
     float bank(vec3 p) { // the fog lies in the low ground and thins out upwards
       vec2 uv = (p.xz - landRect.xy) * landRect.z; float G = landRect.z > 0.0 ? max(textureLod(landShade, uv, 0.0).g, -86.0) : -40.0;
       float low = smoothstep(4.0, -46.0, G), a = max(p.y - G, 0.0), damp = 0.0016 * exp(-a / 12.0); if (low <= 0.0) return damp; // a breath of morning damp over all ground: rays between trees and towers
@@ -90,7 +90,7 @@ export function createPost({ renderer, scene, camera, quality = 11 }) {
       float m = dot(dir, SUN_TO), g = fract(ign(gl_FragCoord.xy) + frame * 0.6180340), ph = 0.0796 * (0.55 * (1.0 - 0.49) / pow(1.49 - 1.4 * m, 1.5) + 0.45); // forward lobe and an even part (light scattered twice)
       vec3 sun = ${`vec3(${SUN_COLOR.toArray().map(c => (c * SUN_INTENSITY).toFixed(3))})`} * ph, sky = skyIrradiance(vec3(0.0, 1.0, 0.0)) * 0.17, hs0 = hazeSun(dir), hs = mix(vec3(lum(hs0)), hs0, 0.35), L = vec3(0.0); float T = 1.0, B = 0.0, t0 = 0.0;
       for (int i = 0; i < mistSteps; i++) { float u = (float(i) + 1.0) / float(mistSteps), t1 = D * u * (0.25 + 0.75 * u), dt = t1 - t0; vec3 p = camPos + dir * (t0 + dt * g); t0 = t1;
-        float s = sunShadowFast(p), b = bank(p), air = ${HAZE.density.toFixed(5)} + ${HAZE.valley.toFixed(5)} * min(exp(-(p.y - (${HAZE.valleyTop.toFixed(1)})) / ${HAZE.falloff.toFixed(1)}), 3.0);
+        float s = sunShadowFast(p), b = bank(p) * smoothstep(clear, clear * 3.0 + 0.01, t0 - dt + dt * g), air = ${HAZE.density.toFixed(5)} + ${HAZE.valley.toFixed(5)} * min(exp(-(p.y - (${HAZE.valleyTop.toFixed(1)})) / ${HAZE.falloff.toFixed(1)}), 3.0);
         float q = exp(-b * dt); L += T * (1.0 - q) * (sun * s + sky); T *= q; L -= hs * (1.0 - s) * air * dt * exp(-B) * T; B += air * dt; }
       gl_FragColor = vec4(L, T); }`);
 
@@ -152,11 +152,11 @@ export function createPost({ renderer, scene, camera, quality = 11 }) {
       c = mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); c += g * (0.004 + 0.013 * grain * sqrt(l) * (1.0 - 0.7 * l)); gl_FragColor = vec4(c * (1.0 - fade), 1.0); }`);
 
   // ---- true motion for figures ----
-  const VEL_V = /* glsl */`#include <common>\n#include <skinning_pars_vertex>\nuniform mat4 was, wasView, nowView; uniform highp sampler2D oldBones; varying vec4 a, b;
+  const VEL_V = /* glsl */`#include <common>\n#include <skinning_pars_vertex>\nuniform float swell; uniform mat4 was, wasView, nowView; uniform highp sampler2D oldBones; varying vec4 a, b;
     #ifdef USE_SKINNING
     mat4 oldBone(float i) { int s = textureSize(oldBones, 0).x, j = int(i) * 4, x = j % s, y = j / s; return mat4(texelFetch(oldBones, ivec2(x, y), 0), texelFetch(oldBones, ivec2(x + 1, y), 0), texelFetch(oldBones, ivec2(x + 2, y), 0), texelFetch(oldBones, ivec2(x + 3, y), 0)); }
     #endif
-    void main() { vec3 transformed = position; vec4 o = vec4(position, 1.0);
+    void main() { vec3 transformed = position + normal * swell; vec4 o = vec4(transformed, 1.0);
     #ifdef USE_SKINNING
       vec4 v = bindMatrix * o; o = bindMatrixInverse * ((oldBone(skinIndex.x) * skinWeight.x + oldBone(skinIndex.y) * skinWeight.y + oldBone(skinIndex.z) * skinWeight.z + oldBone(skinIndex.w) * skinWeight.w) * v);
     #endif
@@ -167,7 +167,7 @@ export function createPost({ renderer, scene, camera, quality = 11 }) {
   function track(src) {
     if (tracked.has(src) || src.isInstancedMesh || src.isBatchedMesh || !src.geometry) return;
     const m = new THREE.ShaderMaterial({ vertexShader: VEL_V, fragmentShader: VEL_F, side: THREE.DoubleSide, depthWrite: false, toneMapped: false, blending: THREE.NoBlending, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
-      uniforms: { was: { value: new THREE.Matrix4() }, wasView: { value: wasView }, nowView: { value: nowView }, oldBones: { value: null } } });
+      uniforms: { swell: { value: src.userData.swell || 0 }, was: { value: new THREE.Matrix4() }, wasView: { value: wasView }, nowView: { value: nowView }, oldBones: { value: null } } });
     const p = src.isSkinnedMesh ? new THREE.SkinnedMesh(src.geometry, m) : new THREE.Mesh(src.geometry, m); p.frustumCulled = false; p.matrixAutoUpdate = false; p.matrixWorld = src.matrixWorld;
     if (src.isSkinnedMesh) { p.skeleton = src.skeleton; p.bindMatrix = src.bindMatrix; p.bindMatrixInverse = src.bindMatrixInverse; }
     p.userData.first = true; tracked.set(src, p); velScene.add(p);
@@ -181,7 +181,7 @@ export function createPost({ renderer, scene, camera, quality = 11 }) {
   function drawVelocity() {
     let any = false;
     for (const [src, p] of tracked) { let o = src, vis = true; while (o.parent) { vis &&= o.visible; o = o.parent; } if (o !== scene) { untrack(src); continue; }
-      if (src.isSkinnedMesh) { p.skeleton = src.skeleton; p.bindMatrix = src.bindMatrix; p.bindMatrixInverse = src.bindMatrixInverse; } p.geometry = src.geometry;
+      if (src.isSkinnedMesh) { p.skeleton = src.skeleton; p.bindMatrix = src.bindMatrix; p.bindMatrixInverse = src.bindMatrixInverse; } p.geometry = src.userData.base || src.geometry;
       p.visible = vis && !p.userData.first && (!p.isSkinnedMesh || !!p.material.uniforms.oldBones.value) && camera.position.distanceToSquared(v3.setFromMatrixPosition(src.matrixWorld)) < far2; any ||= p.visible; if (!p.visible) p.userData.first = !vis; }
     renderer.setRenderTarget(T.vel); renderer.setClearColor(0x000000, 0); renderer.clear(true, false, false);
     if (any) { const auto = renderer.autoClear; renderer.autoClear = false; renderer.render(velScene, camera); renderer.autoClear = auto; }
@@ -232,7 +232,7 @@ export function createPost({ renderer, scene, camera, quality = 11 }) {
     renderer.toneMapping = tone; renderer.setClearColor(oldClear, clearA); camera.projectionMatrix.copy(P0); camera.projectionMatrixInverse.copy(P0).invert();
   }
   setQuality(quality);
-  return { render, setSize, setQuality, track, untrack, QUALITY, uniforms: { damage: U.damage, fade: U.fade, grade: U.grade, grain: U.grain, sharpen: U.sharpen }, targets: () => T, get quality() { return q; },
+  return { render, setSize, setQuality, track, untrack, QUALITY, uniforms: { damage: U.damage, fade: U.fade, grade: U.grade, clear: U.clear, grain: U.grain, sharpen: U.sharpen }, targets: () => T, get quality() { return q; },
     cut() { fresh = true; },
     /** false in space: no mist, no ambient shade. far = how far away figures keep their true motion. */
     setAir(on, far = 60) { far2 = far * far; if (on !== air) { air = on; const n = q; q = -1; setQuality(n); fresh = true; } },
