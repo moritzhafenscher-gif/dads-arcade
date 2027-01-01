@@ -1,0 +1,4 @@
+// The games that are ready to play, in the order of the menu.
+export const GAMES = [
+  { id: 'girder', title: 'Girder Climb', load: () => import('../girder/main.js') },
+];

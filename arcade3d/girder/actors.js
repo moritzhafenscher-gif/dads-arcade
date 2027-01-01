@@ -1,0 +1,58 @@
+// Builder, robot and tires of Girder Climb as you see them. The rules (sim.js) say where they are, this file says how they move.
+import * as THREE from 'three';
+import * as W from './level.js';
+import { createBiped, createRagdoll, spring } from '../shared/biped.js';
+import { limitShadow } from '../shared/env.js';
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), { PI, sin, cos, max, min, abs } = Math, lim = (v, a, b) => v < a ? a : v > b ? b : v, ss = u => (u = lim(u, 0, 1)) * u * (3 - 2 * u), F = {}, UP = V(0, 1, 0), wrap = a => a - 2 * PI * Math.round(a / 2 / PI);
+
+/** Height of the deck under a place, near height y; null beside it. */
+export function deckAt(x, z, y) {
+  const d = max(abs(x), abs(z)); if (d < 8.4 || d > W.HALF + W.HW + .1) return y < 1.2 && d < 17 ? 0 : null; let best = null; // which side of the tower
+  for (let i = 0; i < 4; i++) { const h = i * PI / 2, u = x * cos(h) - z * sin(h), w = x * sin(h) + z * cos(h), corner = w < -W.L / 2 && w > -13.7 && u > 8.4 && u < 13.7; if (!corner && (abs(u - W.HALF) > W.HW + .1 || w > W.L / 2 || w < -W.L / 2)) continue; const along = corner ? W.L + 1 : W.L / 2 - w;
+    for (let k = i; k < W.SIDES.length; k += 4) { const s = k * W.SIDE + along, yy = W.rampY(s); if (yy < y + .55 && (best === null || yy > best) && W.solid(s)) best = yy; } } return best !== null && best > y - 3 ? best : null;
+}
+// the sledge in the hands: lower hand and direction of the shaft, by time of the blow
+const KEYS = [[0, [.02, 1.0, -.30], [.42, .80, .34]], [.10, [.06, 1.42, -.12], [.22, .45, .9]], [.17, [.04, 1.62, -.34], [.05, 1, -.05]], [.25, [0, 1.0, -.62], [0, .12, -1]], [.31, [0, .78, -.60], [0, -.42, -1]], [.38, [0, .80, -.56], [0, -.36, -1]], [.5, [.02, 1.0, -.30], [.42, .80, .34]]];
+function toolAt(t, o) { let i = 0; while (i < KEYS.length - 2 && KEYS[i + 1][0] < t) i++; const A = KEYS[i], B = KEYS[i + 1], u = ss((t - A[0]) / (B[0] - A[0])); o.a.set(...A[1]).lerp(T1.set(...B[1]), u); o.d.set(...A[2]).lerp(T1.set(...B[2]), u).normalize(); return o; }
+const T1 = V(), T2 = V(), q1 = new THREE.Quaternion(), m1 = new THREE.Matrix4();
+
+export function createActors({ figs, mat, fx, offset, onHit }) {
+  const root = new THREE.Group(); root.position.copy(offset);
+  // ---- builder ----
+  const man = createBiped(figs.worker, figs.extra, mat), rag = createRagdoll(), sledge = new THREE.Mesh(figs.sledge, mat); sledge.castShadow = true; sledge.userData.velocity = true; sledge.visible = false; root.add(man.object3D, sledge); const tool = { a: V(), d: V(), grip: .34 }, A = {}; let hopped = 0, joints = [];
+  const flying = { on: false, v: V(), w: V() };
+  function builder(dt, h, sim, time) {
+    const g = man.object3D;
+    if (h.state === 'down') { if (!rag.on) { man.joints(joints); W.at(h.s, h.t, F); const v = h.how === 'fall' ? V(h.fx0 || 0, h.vy || 0, h.fz0 || 0) : V((h.hurtX || 0) * 4.2 + F.fx * h.vs * .3, h.how === 'spark' ? 4.6 : 3.1 + Math.random(), (h.hurtZ || 0) * 4.2 + F.fz * h.vs * .3); rag.start(joints, v, (Math.random() - .3) * 1.1); if (sledge.visible) { flying.on = true; flying.v.copy(v).multiplyScalar(.8).add(T1.set(0, 2.5, 0)); flying.w.set(4, 2, 5); } }
+      rag.update(dt, deckAt); for (const i of rag.hits) onHit?.(i); man.fromJoints(rag.p); if (h.how === 'spark' && h.st < .8 && Math.random() < .6) { const p = rag.p[Math.floor(Math.random() * 15)]; fx.sparks(p.x + offset.x, p.y + offset.y, p.z + offset.z, 3); } }
+    else { rag.on = false; flying.on = false; g.position.set(h.rx ?? h.x, h.ry ?? h.y, h.rz ?? h.z); g.rotation.y = h.ryaw ?? h.yaw; W.at(h.s, h.t, F); const speed = Math.hypot(h.vs, h.vt), sl = W.slopeAt(h.s), c = cos(h.yaw - F.heading), s = sin(h.yaw - F.heading); A.speed = h.climb ? 0 : speed; A.ground = h.ground; A.vy = h.vy; A.yaw = h.yaw; A.slope = h.ground ? sl * c : 0; A.cross = h.ground ? sl * s : 0; A.climb = h.climb ? h.cl : null; A.hit = h.landed || 1; A.cheer = sim.state === 'won' || sim.state === 'up' && sim.stateT > .5 && sim.stateT < 2.6; A.look = 0; A.twist = A.stoop = A.nod = 0;
+      if (sim.state === 'play' && !h.climb) { const r = sim.robot, w = wrap(Math.atan2(-(r.x - h.x), -(r.z - h.z)) - h.yaw); if (abs(w) < 1.9) A.look = w * .55; A.nod = lim((r.y - h.y) * .035, 0, .25); }
+      A.tool = h.hammer > 0 && !h.climb ? toolAt(h.swing >= 0 ? h.swing : 0, tool) : null; if (A.tool && h.swing >= 0) { const u = h.swing / .5; A.twist = .35 * sin(min(1, u * 2.2) * PI) * (u < .35 ? 1 : -.5); A.stoop = u > .32 && u < .9 ? .55 * sin((u - .32) / .58 * PI) : -.18 * sin(min(1, u / .32) * PI); }
+      man.update(dt, A); }
+    const blink = h.hammer > 0 && h.hammer < 2.5 && (time * 8 | 0) % 2; sledge.visible = (h.hammer > 0 && !blink && !h.climb) || flying.on; if (A.tool && h.hammer > 0 && h.state !== 'down') { g.updateMatrix(); T1.copy(tool.a).addScaledVector(tool.d, .32).applyMatrix4(g.matrix); sledge.position.copy(T1); T2.copy(tool.d).applyQuaternion(g.quaternion); q1.setFromUnitVectors(UP, T2); sledge.quaternion.copy(q1).multiply(q2.setFromAxisAngle(UP, g.rotation.y)); }
+    if (flying.on) { flying.v.y -= 15 * dt; sledge.position.addScaledVector(flying.v, dt); const y = deckAt(sledge.position.x, sledge.position.z, sledge.position.y + .2); if (y !== null && sledge.position.y < y + .08) { sledge.position.y = y + .08; flying.v.multiplyScalar(.45); flying.v.y *= -.5; flying.w.multiplyScalar(.5); } sledge.rotation.x += flying.w.x * dt; sledge.rotation.z += flying.w.z * dt; }
+  } const q2 = new THREE.Quaternion();
+  // ---- robot ----
+  const part = n => { const m = new THREE.Mesh(figs[n], n === 'r_eye' ? eyeMat : matRobot); m.castShadow = m.receiveShadow = true; m.userData.velocity = true; return m; }; const { eyeMat, matRobot } = mat.userData;
+  const rob = new THREE.Group(), base = part('r_base'), torso = part('r_torso'), head = part('r_head'), eye = part('r_eye'); eye.castShadow = false; torso.position.y = .86; head.position.set(0, 1.2, -.06); head.add(eye); torso.add(head); rob.add(base, torso); const arms = [-1, 1].map(s => { const u = part('r_uarm'), f = part('r_farm'), c = part('r_claw'), sh = new THREE.Group(); sh.position.set(s * 1.1, .92, 0); sh.scale.x = s; f.position.y = -.72; c.position.y = -.70; f.add(c); u.add(f); sh.add(u); torso.add(sh); return { u, f, c, a: spring(.2), b: spring(.5), o: spring(.12) }; }); root.add(rob);
+  const held = new THREE.Mesh(figs.tire, mat); held.castShadow = true; held.userData.velocity = true; held.visible = false; root.add(held); const R = { yaw: spring(), pitch: spring(), bob: spring(), hx: spring(), hy: spring() }; let wasArm = 0, smoke = 0, rage = 0;
+  function robot(dt, r, sim, time) {
+    rob.position.set(r.x, r.y, r.z); rob.rotation.y = r.yaw; const h = sim.hero, w = wrap(Math.atan2(-(h.x - r.x), -(h.z - r.z)) - r.yaw), dy = h.y - r.y; if (h.state === 'down' && h.st < 1.8) rage = 1; else rage = max(0, rage - dt * 2); const wind = r.state === 'throw' && sim.state === 'play' ? ss(1 - r.next / .6) : 0, thr = r.arm, hoist = r.state === 'hoist', fall = r.state === 'fall';
+    if (thr > wasArm + .2) { arms[1].a.d -= 14; R.bob.d -= 1.2; } wasArm = thr; const look = lim(w, -.9, .9); torso.rotation.y = R.yaw.to((hoist ? 0 : look * .45) + wind * -.35 + (thr > .4 ? .4 : 0), 7, dt, .8); torso.rotation.x = R.pitch.to(wind * .12 - (thr > .3 ? .28 : 0) + rage * .1 * sin(time * 9) + (hoist ? .1 : 0), 8, dt, .6); torso.position.y = .86 + R.bob.to(0, 14, dt, .35) * .1 + sin(time * 31) * .0022; head.rotation.y = R.hy.to(lim(w * .8, -1.1, 1.1) - torso.rotation.y, 8, dt, .8); head.rotation.x = R.hx.to(lim(dy * .05, -.5, .3) + rage * .25, 8, dt, .8);
+    const beat = sin(time * 10); arms.forEach((q, i) => { let a = .22 + .03 * sin(time * 1.3 + i), b = .55, o = .16; if (i === 1 && !hoist && !fall) { a += wind * 2.35; b += wind * .35; if (thr > .35) { a = .75; b = .1; } } if (i === 0 && wind) { a += .35 * wind; } if (rage) { a = 1.1 + .45 * (i ? beat : -beat); b = 1.9; o = -.12; } if (hoist) { a = 2.95; b = .25; o = -.28; } if (fall) { a = 2.3 + .7 * sin(time * 12 + i * 2); b = .5; o = .5; } q.u.rotation.set(q.a.to(a, 11, dt, .55), 0, q.o.to(o, 9, dt, .6), 'XYZ'); q.f.rotation.x = q.b.to(b, 12, dt, .55); q.c.rotation.y = time * .0; });
+    mat.userData.eyeHot.value = (fall ? .6 * (Math.random() > .4) : 1) * (7 + 5 * wind + 9 * rage + 3 * sin(time * 3)); rob.visible = r.y < W.TOP + 60 && r.y > W.TOP - 70;
+    // a tire in the claw before he throws
+    held.visible = wind > .05 && !hoist && !fall && sim.state === 'play' && h.state !== 'down'; if (held.visible) { rob.updateMatrixWorld(true); arms[1].c.getWorldPosition(T1); held.position.copy(T1).sub(root.position); held.position.y += .18; held.rotation.set(time * 2, r.yaw, 0, 'YXZ'); held.scale.setScalar(.35 + .65 * ss(wind * 2)); }
+    smoke += dt * (3 + 16 * max(thr, rage, hoist ? .5 : 0)); while (smoke > 1) { smoke--; const s = Math.random() < .5 ? -1 : 1, c = cos(r.yaw + torso.rotation.y), n = sin(r.yaw + torso.rotation.y), x = s * .42, z = .46; fx.smoke?.(offset.x + r.x + x * c + z * n, offset.y + r.y + 2.52, offset.z + r.z - x * n + z * c, .5 + max(thr, rage)); }
+  }
+  // ---- tires ----
+  const tires = Array.from({ length: 18 }, () => { const m = new THREE.Mesh(figs.tire, mat); m.castShadow = m.receiveShadow = true; m.userData.velocity = true; m.visible = false; m.rotation.order = 'YZX'; limitShadow(m, 1); root.add(m); return m; }), owner = new Map();
+  function wheels(sim) { for (const [a, m] of owner) if (!sim.tires.includes(a)) { m.visible = false; owner.delete(a); } for (const a of sim.tires) { let m = owner.get(a); if (!m) { m = tires.find(t => !t.visible); if (!m) continue; owner.set(a, m); m.visible = true; } const k = a.fly < 1 ? .35 + .65 * a.fly : 1; m.scale.setScalar(k); m.position.set(a.rx ?? a.x, (a.ry ?? a.y) + a.r * k, a.rz ?? a.z); m.rotation.set(-a.spin * (a.dir > 0 ? 1 : -1), a.yaw, a.lean + sin(a.age * 2.3 + a.id) * .05); } }
+  // ---- pieces that fly off: rubber, rust ----
+  const BITS = 60, bits = Array.from({ length: BITS }, () => ({ on: 0, p: V(), v: V(), r: new THREE.Euler(), w: V(), s: V() })), bm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1, 1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x0d0c0c, roughness: .85 }), BITS); bm.frustumCulled = false; bm.castShadow = true; bm.visible = false; root.add(bm); let nb = 0;
+  function debris(dt) { let any = false; bits.forEach((b, i) => { if (b.on > 0) { any = true; b.on -= dt; b.v.y -= 15 * dt; b.p.addScaledVector(b.v, dt); b.r.x += b.w.x * dt; b.r.y += b.w.y * dt; b.r.z += b.w.z * dt; const y = deckAt(b.p.x, b.p.z, b.p.y + .15); if (y !== null && b.p.y < y + .03) { b.p.y = y + .03; b.v.y *= -.35; b.v.x *= .6; b.v.z *= .6; b.w.multiplyScalar(.5); } const k = min(1, b.on * 2); m1.compose(b.p, q1.setFromEuler(b.r), T1.copy(b.s).multiplyScalar(k)); } else m1.makeScale(0, 0, 0); bm.setMatrixAt(i, m1); }); bm.visible = any; if (any) bm.instanceMatrix.needsUpdate = true; }
+  return { object3D: root, man, rob, rag, get joints() { return rag.p; },
+    smash(x, y, z, dx, dz) { const r = (a, b) => a + Math.random() * (b - a); for (let i = 0; i < 22; i++) { const b = bits[nb++ % BITS], a = Math.random() * 2 * PI; b.on = r(1.2, 2.6); b.p.set(x + r(-.1, .1), y + sin(a) * .4, z + cos(a) * .4); b.v.set(dx * r(1, 6) + r(-2, 2), r(1, 6), dz * r(1, 6) + r(-2, 2)); b.w.set(r(-12, 12), r(-12, 12), r(-12, 12)); b.s.set(r(.05, .2), r(.03, .07), r(.05, .16)); } },
+    update(dt, sim, time) { builder(dt, sim.hero, sim, time); robot(dt, sim.robot, sim, time); wheels(sim); debris(dt); },
+    warm(on) { for (const t of tires) t.visible = on; held.visible = on; sledge.visible = on; bm.visible = on; } };
+}

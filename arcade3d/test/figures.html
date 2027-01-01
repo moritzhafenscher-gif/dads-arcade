@@ -1,0 +1,11 @@
+<!doctype html><meta charset=utf-8><style>body{margin:0;background:#000}</style><canvas id=c></canvas>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<script type=module>
+import * as THREE from 'three'; import { setupEnvironment } from '../shared/env.js'; import { createSky } from '../shared/sky.js'; import { createPost } from '../shared/post.js'; import { loadFigures, figureMaterial } from '../shared/figure.js';
+const q = new URLSearchParams(location.search), r = new THREE.WebGLRenderer({ canvas: c, antialias: false }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, .05, 9000), env = setupEnvironment(r, scene); const post = createPost({ renderer: r, scene, camera: cam, quality: 5 }); post.setSize(innerWidth, innerHeight, 1);
+const sky = await createSky({ renderer: r, scene, camera: cam, sun: env.sun, detail: .5, time: 5, player: new THREE.Vector3() }); scene.add(sky.object3D); const g = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6b645c, roughness: .9 })); g.receiveShadow = true; scene.add(g);
+const F = await loadFigures('../assets/' + (q.get('f') || 'girder/figures') + '.bin'), list = (q.get('m') || Object.keys(F).filter(k => k !== 'extra').join()).split(','); let x = 0;
+for (const k of list) { const geo = F[k].clone(), m = new THREE.Mesh(geo, figureMaterial({ fine: +(q.get('fine') || 1), glow: k.includes('eye') ? 0xffffff : null })); geo.deleteAttribute('skinIndex'); geo.deleteAttribute('skinWeight'); const b = geo.boundingBox, w = b.max.x - b.min.x; if (!q.has('stack')) { m.position.set(x - b.min.x, -b.min.y, 0); x += w + .25; } m.castShadow = m.receiveShadow = true; scene.add(m); }
+const mid = q.has('stack') ? 0 : (x - .25) / 2; window.look = (d, h, a = 0, y = h, fov = 35, ox = 0) => { cam.fov = fov; cam.updateProjectionMatrix(); cam.position.set(mid + ox + Math.sin(a) * d, y, Math.cos(a) * d); cam.lookAt(mid + ox, h, 0); cam.updateMatrixWorld(); post.cut(); for (let i = 0; i < 6; i++) { env.follow(new THREE.Vector3(mid, 0, 0), cam); sky.update?.(.016, { camera: cam, time: 5 }); post.render(.016); } };
+look(4, .9); window.READY = true;
+</script>

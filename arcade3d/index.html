@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Arcade in 3D</title>
+<meta name="claude:search" content="Arcade in 3D: original arcade games for a PC browser with realistic 3D graphics. Girder Climb: run up a sixty metre steel tower at sunrise, jump rolling truck tires, swing a sledgehammer and bring the kitten back from an old demolition robot. Keyboard and mouse or gamepad.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="css/arcade.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
+<link rel="modulepreload" href="vendor/three/three.core.js"><link rel="modulepreload" href="vendor/three/three.module.js"><link rel="modulepreload" href="shared/shell.js"><link rel="modulepreload" href="shared/env.js"><link rel="modulepreload" href="shared/post.js"><link rel="modulepreload" href="shared/materials.js">
+</head>
+<body class="loading">
+<canvas id="view"></canvas>
+<div id="pops"></div>
+<div id="hud" hidden>
+  <div id="best"></div><div id="score">0</div><div id="lives"></div>
+  <div id="right"></div>
+  <div id="power" hidden><span></span><i><b></b></i></div>
+  <p id="hint"></p>
+</div>
+<div id="say" role="status"></div>
+<p id="fps" hidden></p>
+<main id="menu">
+  <nav id="games" aria-label="Games"></nav>
+  <h1>Arcade in 3D</h1>
+  <p id="lead"></p>
+  <div id="load"><i><b></b></i><span>Loading</span></div>
+  <div id="start" hidden><fieldset id="levels"><legend>Difficulty</legend></fieldset><button id="go">Start</button></div>
+  <div id="pause" hidden><button id="on">Continue</button><button id="quit" class="low">Stop this game</button></div>
+  <details id="opts"><summary>Settings</summary>
+    <label>Mouse speed <input id="sens" type="range" min="0.2" max="3" step="0.05"></label>
+    <label>Volume <input id="vol" type="range" min="0" max="1" step="0.05"></label>
+    <label>Music <input id="mus" type="range" min="0" max="1" step="0.05"></label>
+    <label>Picture <select id="qual"><option value="auto">Automatic</option><option value="2">Fast</option><option value="5">Balanced</option><option value="8">High</option><option value="11">Best</option></select></label>
+  </details>
+  <details id="how"><summary>Controls</summary><dl id="keys"></dl></details>
+</main>
+<script type="module" src="shared/shell.js"></script>
+</body>
+</html>

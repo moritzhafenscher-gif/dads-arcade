@@ -1,0 +1,14 @@
+<!doctype html><meta charset=utf-8><style>body{margin:0;background:#000}</style><canvas id=c></canvas>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<script type=module>
+import * as THREE from 'three'; import { setupEnvironment } from '../shared/env.js'; import { createSky } from '../shared/sky.js'; import { createPost } from '../shared/post.js'; import { loadFigures, figureMaterial } from '../shared/figure.js'; import * as materials from '../shared/materials.js'; import { createLand } from '../shared/land.js'; import { createForest } from '../shared/forest.js'; import { SITE } from '../shared/route.js';
+import { createTower, P } from '../girder/build.js'; import { createSim } from '../girder/sim.js'; import * as W from '../girder/level.js';
+const q = new URLSearchParams(location.search), r = new THREE.WebGLRenderer({ canvas: c, antialias: false }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, .12, 9000), env = setupEnvironment(r, scene); const post = createPost({ renderer: r, scene, camera: cam, quality: 5 }); post.setSize(innerWidth, innerHeight, 1);
+const ctx = { renderer: r, scene, camera: cam, sun: env.sun, detail: .5, time: 5, player: new THREE.Vector3(SITE.x, SITE.y, SITE.z), playerS: 0, materials, progress() {}, furMat: figureMaterial({ fine: .35 }) };
+await materials.loadMaterials({ renderer: r, detail: 1, full: !q.has('fast') }); const sky = await createSky(ctx); scene.add(sky.object3D); const parts = [sky];
+if (!q.has('bare')) for (const f of [createLand, createForest]) { const p = await f(ctx); parts.push(p); scene.add(p.object3D); }
+const figs = await loadFigures('../assets/girder/figures.bin'), T = createTower(ctx, figs, figureMaterial()), sim = createSim({ stage: +(q.get('stage') || 0) }); scene.add(T.object3D); const O = T.offset; T.cage.position.set(10, 20, 0);
+window.look = (a, b, fov = 56) => { cam.fov = fov; cam.updateProjectionMatrix(); cam.position.set(...a).add(O); cam.lookAt(new THREE.Vector3(...b).add(O)); cam.updateMatrixWorld(); ctx.player.copy(cam.position).lerp(new THREE.Vector3(...b).add(O), .2); post.cut(); for (let i = 0; i < 6; i++) { for (const p of parts) p.update?.(.016, ctx); T.update(.016, { sim, time: 3 }); env.follow(ctx.player, cam); post.render(.016); } return { calls: r.info.render.calls, tris: r.info.render.triangles }; };
+window.way = (s, back = 4, up = 2.1, ahead = 6, t = .5) => { const a = P(s - back, t, up), b = P(s + ahead, 0, .8); return look(a.toArray(), b.toArray()); };
+window.READY = true;
+</script>

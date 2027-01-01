@@ -1,0 +1,7 @@
+// node test/girder.mjs  - the autopilot plays whole games without a picture
+import { createSim, DT, LEVELS } from '../girder/sim.js'; import { createBot } from '../girder/bot.js'; import * as W from '../girder/level.js';
+let bad = 0; const P = {}, Q = {}; for (let s = 0; s < W.LENGTH; s += .05) { W.at(s, 0, P); W.at(s + .05, 0, Q); if (Math.abs(Math.hypot(P.x - Q.x, P.z - Q.z) - .05) > .002 || Math.abs(Q.y - P.y) > .02) bad++; }
+console.log('way', W.LENGTH.toFixed(0), 'm, top', W.TOP.toFixed(1), 'm, jumps in the way:', bad);
+for (let level = 0; level < 3; level++) { let won = 0, lost = 0, time = 0, ends = [], how = {}, where = {}; const n = 20;
+  for (let seed = 1; seed <= n; seed++) { const sim = createSim({ level, seed }), bot = createBot(sim, { ladders: seed % 2 }); let g = 0; while (sim.state !== 'won' && sim.state !== 'over' && g++ < 120 * 900) { sim.step(bot()); for (const e of sim.events) if (e.type === 'die') { how[e.how] = (how[e.how] || 0) + 1; where[sim.stage] = (where[sim.stage] || 0) + 1; } sim.events.length = 0; if (!Number.isFinite(sim.hero.x + sim.hero.y)) throw new Error('NaN'); } won += sim.state === 'won'; lost += sim.lost; time += sim.time; ends.push(sim.state === 'won' ? 'W' : sim.stage + 1 + (g >= 108000 ? '!' : '')); }
+  console.log(LEVELS[level].name, 'won', won, 'of', n, 'mistakes', lost, 'time', (time / n).toFixed(0), 's', ends.join(' '), JSON.stringify(how), JSON.stringify(where)); }

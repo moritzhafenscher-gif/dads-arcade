@@ -1,0 +1,1 @@
+Everything in this folder is original, made for this game by `tools/forest-atlas.py` (leaves painted with numpy, twigs modelled and rendered in Blender) and `tools/forest-pack.py` (bark painted with numpy). No outside assets.

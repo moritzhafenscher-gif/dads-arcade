@@ -1,0 +1,38 @@
+// Reads sculpted figures (tools/sculpt.py writes them) and gives them their surface: colour, gloss, weave of cloth, worn edges, soft inner shade.
+import * as THREE from 'three';
+import './env.js';
+const INV = new THREE.Matrix4();
+export async function loadFigures(url) {
+  const b = await (await fetch(url)).arrayBuffer(), n = new DataView(b).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), o = 4 + n, out = { extra: head.extra };
+  for (const m of head.models) {
+    const g = new THREE.BufferGeometry(), at = (T, off, len) => new T(b, o + off, len); // positions are whole numbers 0..65535; the shader turns them into metres
+    const q = at(Uint16Array, m.p, m.n * 4), pos = new Float32Array(m.n * 3); for (let i = 0; i < m.n; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = m.lo[k] + q[i * 4 + k] * m.sc;
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(at(Int8Array, m.nn, m.n * 4), 4, true)); g.setAttribute('aCol', new THREE.BufferAttribute(at(Uint8Array, m.c, m.n * 4), 4, true)); g.setAttribute('aSkin', new THREE.BufferAttribute(at(Uint8Array, m.s, m.n * 4), 4, true));
+    if (m.skin) { g.setAttribute('skinIndex', new THREE.BufferAttribute(at(Uint8Array, m.i, m.n * 4), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(at(Uint8Array, m.w, m.n * 4), 4, true)); }
+    g.setIndex(new THREE.BufferAttribute(at(m.big ? Uint32Array : Uint16Array, m.x, m.t), 1)); g.computeBoundingSphere(); g.computeBoundingBox(); out[m.name] = g;
+  } return out;
+}
+/** glow: colour that shines by itself. fine: 1 = a man, smaller = finer grain (kitten), bigger = coarse (robot). */
+export function figureMaterial({ glow = null, fine = 1, color = 0xffffff } = {}) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, color }); if (glow) { m.emissive.set(glow); m.emissiveIntensity = 1; }
+  m.userData.hot = { value: 1 }; m.customProgramCacheKey = () => 'figure'; const u = { uFine: { value: fine }, uHot: m.userData.hot };
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, u); const put = (t, k, x) => { if (!t.includes(k)) throw new Error('figure: three changed, ' + k); return t.replace(k, k + '\n' + x); };
+    s.vertexShader = put(put(s.vertexShader, '#include <common>', 'attribute vec4 aCol, aSkin; varying vec4 vCol, vSkin; varying vec3 vBind, vBindN;'), '#include <begin_vertex>', 'vCol = vec4(aCol.rgb * aCol.rgb, aCol.a); vSkin = aSkin; vBind = position; vBindN = normal;');
+    let f = put(s.fragmentShader, '#include <common>', `varying vec4 vCol, vSkin; varying vec3 vBind, vBindN; uniform float uFine, uHot; float fgN(vec3 p) { vec3 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); uvec3 c = uvec3(ivec3(i)) * uvec3(1597334673u, 3812015801u, 2798796415u);
+      #define FGH(a, b, d) (float(((c.x + a * 1597334673u) ^ (c.y + b * 3812015801u) ^ (c.z + d * 2798796415u)) * 1597334673u >> 8) / 16777215.0)
+      return mix(mix(mix(FGH(0u,0u,0u), FGH(1u,0u,0u), f.x), mix(FGH(0u,1u,0u), FGH(1u,1u,0u), f.x), f.y), mix(mix(FGH(0u,0u,1u), FGH(1u,0u,1u), f.x), mix(FGH(0u,1u,1u), FGH(1u,1u,1u), f.x), f.y), f.z) * 2.0 - 1.0; }
+      float fgRough, fgMetal, fgAO, fgH;`);
+    f = put(f, '#include <color_fragment>', `{ vec3 P = vBind / uFine, N = normalize(vBindN); float w = max(length(dFdx(P)), length(dFdy(P))), f1 = 1.0 - smoothstep(0.0015, 0.004, w), f2 = 1.0 - smoothstep(0.0005, 0.0013, w), cloth = vSkin.y;
+      float a = fgN(P * 26.0), b = f1 > 0.0 ? fgN(P * 190.0) * f1 : 0.0, c = f2 > 0.0 ? fgN(P * 620.0) * f2 : 0.0; vec3 col = vCol.rgb * (1.0 + 0.16 * a + 0.10 * b + 0.10 * c);
+      // weave: two threads, seen from the side the cloth faces
+      vec2 q = abs(N.x) > max(abs(N.y), abs(N.z)) ? P.zy : abs(N.y) > abs(N.z) ? P.xz : P.xy; vec2 k = q * 2300.0; float weave = (sin(k.x + k.y * 0.5) * 0.6 + sin(k.y) * 0.4) * f2 * cloth; col *= 1.0 + 0.16 * weave; 
+      // paint: chips with rust and bare steel, most on edges
+      float bend = length(fwidth(N)) / max(w, 1e-5), edge = smoothstep(6.0, 30.0, bend / 1.0) * (1.0 - smoothstep(0.004, 0.02, w)), chip = vSkin.z * smoothstep(0.50, 0.58, 0.30 + 0.30 * fgN(P * 9.0) + 0.20 * fgN(P * 34.0) + 0.14 * b + edge * 0.34); vec3 rust = mix(vec3(0.085, 0.034, 0.016), vec3(0.23, 0.095, 0.035), 0.5 + 0.5 * fgN(P * 48.0)); rust = mix(rust, vec3(0.30, 0.28, 0.26), step(0.86, edge + 0.25 * b) * 0.7);
+      col = mix(col, rust, chip); fgRough = mix(vCol.a + 0.07 * a + 0.05 * b, 0.82, chip); fgMetal = vSkin.x * (1.0 - chip); fgAO = vSkin.w; fgH = (b * 0.00022 + c * 0.0002 * (0.4 + cloth) + weave * 0.00022 - chip * 0.0011 * f1 + 0.0005 * a * f1) * uFine; diffuseColor.rgb *= col * mix(vec3(1.0), vec3(0.62 + 0.38 * fgAO) , 0.7); }`);
+    f = put(f, '#include <roughnessmap_fragment>', 'roughnessFactor = clamp(fgRough, 0.05, 1.0);'); f = put(f, '#include <metalnessmap_fragment>', 'metalnessFactor = fgMetal;');
+    f = put(f, '#include <normal_fragment_maps>', `{ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float d = dot(sx, r1); vec3 g = sign(d) * (dFdx(fgH) * r1 + dFdy(fgH) * r2); normal = normalize(abs(d) * normal - g); }`);
+    f = put(f, '#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vCol.rgb * uHot;');
+    s.fragmentShader = put(f, '#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= fgAO; reflectedLight.indirectSpecular *= fgAO * fgAO; ');
+  }; return m;
+}
