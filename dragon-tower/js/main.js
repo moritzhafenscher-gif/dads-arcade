@@ -20,8 +20,8 @@ import { createSound } from './sound.js';
 
 const par = new URLSearchParams(location.search), $ = id => document.getElementById(id), clamp = (v, a, b) => v < a ? a : v > b ? b : v, ease = (dt, k) => 1 - Math.exp(-dt * k), V = () => new THREE.Vector3();
 const BOT = par.has('bot'), nap = () => new Promise(r => setTimeout(r));
-const opts = { sens: 1, vol: 0.8, mus: 0.6, qual: 'auto', level: 1 }; try { Object.assign(opts, JSON.parse(localStorage.getItem('dragon-tower') || '{}')); } catch {} // only comfort: the game runs without it
-const keep = () => { try { const { sens, vol, mus, qual, level, auto } = opts; localStorage.setItem('dragon-tower', JSON.stringify({ sens, vol, mus, qual, level, auto })); } catch {} };
+const opts = { sens: 1, vol: 0.8, mus: 0.6, qual: 'auto', level: 1 }; try { Object.assign(opts, JSON.parse(localStorage.getItem('dragon-tower') || '{}')); if (opts.v !== 2) { opts.v = 2; delete opts.auto; } } catch {} // only comfort: the game runs without it
+const keep = () => { try { const { sens, vol, mus, qual, level, auto, v } = opts; localStorage.setItem('dragon-tower', JSON.stringify({ sens, vol, mus, qual, level, auto, v })); } catch {} };
 
 const canvas = $('view'), renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(56, 1, 0.12, 9000), env = setupEnvironment(renderer, scene);
@@ -185,14 +185,14 @@ function menuCamera(t) { // behind the hero, the path and the tower to the right
 let detail = ctx.detail; const watch = { late: 0, cpu: 0, t: 0, dts: [], q: quality0, calm: 0, skip: 1.5, less: 0, top: 11, worst: 0, mid: 0 };
 /** One number for both: how many pixels (post.js) and how many things (detail) are drawn. */
 function setQuality(q) { watch.q = clamp(q, 0, 11); post.setQuality(watch.q); post.cut(); setDetail(detailOf(watch.q) - watch.less); watch.skip = 0.5; }
-function setDetail(d) { detail = ctx.detail = clamp(d, 0, 1); for (const p of Object.values(parts)) p.setDetail?.(detail); }
+function setDetail(d) { detail = ctx.detail = clamp(d, 0, 1); for (const p of Object.values(parts)) p.setDetail?.(detail); parts.land?.setTreeReach(700 + 800 * detail); }
 const gl = renderer.getContext(), timer = gl.getExtension('EXT_disjoint_timer_query_webgl2'), queries = []; let gpu = 0, asked = 0;
 function gpuBegin() { if (!timer || queries.length > 3 || (asked++ & 3)) return null; const q = gl.createQuery(); gl.beginQuery(timer.TIME_ELAPSED_EXT, q); return q; }
 function gpuEnd(q) { if (q) { gl.endQuery(timer.TIME_ELAPSED_EXT); queries.push(q); } while (queries.length && gl.getQueryParameter(queries[0], gl.QUERY_RESULT_AVAILABLE)) { const a = queries.shift(); if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) { const ms = gl.getQueryParameter(a, gl.QUERY_RESULT) / 1e6; gpu = gpu ? gpu + (ms - gpu) * 0.15 : ms; } gl.deleteQuery(a); } }
 const cardName = () => { const e = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).replace(/^ANGLE \(|\)$/g, '').slice(0, 60); };
 function judge(dt, cpu) {
   watch.cpu += (cpu - watch.cpu) * 0.1; if (watch.skip > 0) { watch.skip -= dt; watch.dts.length = 0; watch.t = 0; return; } // building new pictures is not a sign of a slow machine
-  watch.dts.push(dt * 1000); watch.t += dt; if (watch.t < (state === 'play' ? 1 : 0.6) || watch.dts.length < 4) return; watch.t = 0; const a = watch.dts.sort((x, y) => x - y), mid = watch.mid = a[a.length >> 1]; watch.worst = a[a.length - 1]; watch.late = a.filter(x => x > 21.5).length / a.length; watch.dts = []; tell60();
+  watch.dts.push(dt * 1000); watch.t += dt; if (watch.t < (state === 'play' ? watch.mid > 30 ? 0.5 : 0.8 : 0.6) || watch.dts.length < 4) return; watch.t = 0; const a = watch.dts.sort((x, y) => x - y), mid = watch.mid = a[a.length >> 1]; watch.worst = a[a.length - 1]; watch.late = a.filter(x => x > 21.5).length / a.length; watch.dts = []; tell60();
   if (par.has('q') || opts.qual !== 'auto' || navigator.webdriver && !par.has('judge')) return;
   if (watch.late > 0.25) { watch.calm = 0;
     if (watch.cpu > 11 && detail > 0) { watch.less += 0.2; setDetail(detail - 0.2); watch.skip = 0.5; } // the page is slow: fewer things

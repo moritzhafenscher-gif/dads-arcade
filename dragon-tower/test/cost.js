@@ -1,0 +1,8 @@
+// Share of each part in the time of a picture. On a machine without a graphics card only the proportions mean something.
+window.cost = async (s, q, n = 4) => {
+  const g = window.game, gl = g.renderer.getContext(), px = new Uint8Array(4), R = await import('../js/route.js'), envm = await import('../js/env.js'), h = g.sim.hero, p = R.at(s, 0); g.setQuality(q);
+  Object.assign(h, { s, x: p.x, y: p.y, z: p.z, yaw: p.heading }); g.cam.yaw = p.heading; const first = []; for (let i = 0; i < 5; i++) { const t = performance.now(); g.tick(1 / 60); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); first.push(Math.round(performance.now() - t)); }
+  const time = () => { const a = []; for (let i = 0; i < n; i++) { const t = performance.now(); g.tick(0.001); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); a.push(performance.now() - t); } return Math.min(...a); };
+  const out = { s, q, first, programs: g.renderer.info.programs.length }, rate = (...r) => envm.ENV.setShadowRate(...r), I = g.renderer.info.render; rate(1e9, 1e9, 1e9); g.tick(0.001); g.tick(0.001); const base = out.picture = Math.round(time()); out.tris = I.triangles; out.calls = I.calls;
+  for (const [k, o] of Object.entries(g.parts)) if (o.object3D) { o.object3D.visible = false; g.tick(.001); out[k] = [Math.round(base - time()), Math.round((out.tris - I.triangles) / 1000)]; o.object3D.visible = true; }
+  for (let i = 0; i < 3; i++) { const r = [1e9, 1e9, 1e9]; r[i] = 1; rate(...r); g.tick(.001); out['shadow' + i] = [Math.round(time() - base), Math.round((I.triangles - out.tris) / 1000)]; } rate(1, 1, 1); return out; };

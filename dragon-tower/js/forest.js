@@ -166,7 +166,7 @@ function farMaterial(U) {
 function list(cap) { const a = new THREE.InstancedBufferAttribute(new Uint16Array(cap * 4), 4), b = new THREE.InstancedBufferAttribute(new Uint8Array(cap * 4), 4); for (const q of [a, b]) q.setUsage(THREE.DynamicDrawUsage); return { a, b, A: new Uint32Array(a.array.buffer), B: new Uint32Array(b.array.buffer), n: 0, cap, mesh: null }; }
 function listMesh(geo, l, material, cascade) {
   const g = new THREE.InstancedBufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(geo.index); g.setAttribute('aA', l.a); g.setAttribute('aB', l.b); g.instanceCount = 0;
-  const m = new THREE.Mesh(g, material); m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false; l.mesh = m;
+  const m = new THREE.Mesh(g, material); m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false; m.renderOrder = 5; l.mesh = m;
   if (cascade !== undefined) { m.castShadow = true; m.frustumCulled = true; m.intersectsFrustum = fr => fr.sunCascade === cascade; } // draws only into its own map of the sun (env.js), never into the picture
   else { m.receiveShadow = true; }
   return m;
@@ -223,8 +223,8 @@ export async function createForest(ctx) {
   const m0 = nearMaterial(U, 0), m1 = nearMaterial(U, 1), mF = farMaterial(U), dNear = depthMaterial(U, NEAR, 'uniform sampler2D uLeaf; varying vec2 vU; varying vec3 vW;\n' + CUT, 'if (vU.x < 2.0 && texture2D(uLeaf, vU).a < 0.45) discard;', 'near');
   const dFar = depthMaterial(U, FARV, FARF, 'if (look(uImpC, 0.0).a < 0.5) discard;', 'far'), blank = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   const quad = new THREE.BufferGeometry(); quad.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); quad.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3)); quad.setIndex([0, 1, 2, 0, 2, 3]);
-  const A32 = new Uint32Array(places.A.buffer), B32 = new Uint32Array(places.B.buffer), PA = places.A, PB = places.B, big = Array.from({ length: 4 }, () => []), add = (geo, l, mat, depth, c) => { const m = listMesh(geo, l, mat, c); if (depth) m.customDepthMaterial = depth; object3D.add(m); return l; };
-  for (let m = 0; m < MODELS; m++) { big[0].push(add(geos[m][0], list(256), m0)); big[1].push(add(geos[m][1], list(768), m1)); big[2].push(add(geos[m][0], list(96), blank, dNear, 0)); big[3].push(add(geos[m][1], list(256), blank, dNear, 1)); }
+  const A32 = new Uint32Array(places.A.buffer), B32 = new Uint32Array(places.B.buffer), PA = places.A, PB = places.B, big = Array.from({ length: 4 }, () => []), plain = [], fine = [] /* shadows close by: simple or full trees */, add = (geo, l, mat, depth, c) => { const m = listMesh(geo, l, mat, c); if (depth) m.customDepthMaterial = depth; object3D.add(m); return l; };
+  for (let m = 0; m < MODELS; m++) { big[0].push(add(geos[m][0], list(256), m0)); big[1].push(add(geos[m][1], list(768), m1)); big[2].push(add(geos[m][0], list(96), blank, dNear, 0)); plain.push(listMesh(geos[m][1], { ...big[2][m], mesh: null }, blank, 0)); plain[m].customDepthMaterial = dNear; fine.push(big[2][m].mesh); object3D.add(plain[m]); big[3].push(add(geos[m][1], list(256), blank, dNear, 1)); }
   const farL = add(quad, list(places.n), mF), farS = add(quad, list(16384), blank, dFar, 2), all = [...big.flat(), farL, farS];
   // cells that hold trees
   const cells = []; for (let c = 0; c < CELLS * CELLS; c++) { const a = places.start[c], b = places.start[c + 1]; if (b > a) { const y0 = places.yr[2 * c], y1 = places.yr[2 * c + 1]; cells.push({ x: OX + (c % CELLS + .5) * CELL, z: OZ + (Math.floor(c / CELLS) + .5) * CELL, y: (y0 + y1) / 2, r: Math.hypot(CELL * .7072 + 5, (y1 - y0) / 2), a, n: b - a, d: 0, next: -1 }); } }
@@ -287,7 +287,7 @@ export async function createForest(ctx) {
       gather(Math.atan(v * camera.aspect * (1 + tilt * v * 1.2)) + 7.5 * Math.PI / 180); buildMs = performance.now() - t; builds++;
     }
   }
-  function setDetail(d) { detail = Math.min(1, Math.max(0, d)); U.uLod.value.set(6 + 18 * detail, 2 + 2 * detail, 34 + 38 * detail, 3 + 4 * detail); U.uThin.value.set(220 + 480 * detail, 800 + 1200 * detail, .30 + .55 * detail); UL.uAir.value.w = .3 + .7 * detail; dirty = true; }
+  function setDetail(d) { detail = Math.min(1, Math.max(0, d)); big[2].forEach((l, m) => { fine[m].visible = plain[m].visible = false; l.mesh = detail < .5 ? plain[m] : fine[m]; }); U.uLod.value.set(6 + 18 * detail, 2 + 2 * detail, 34 + 38 * detail, 3 + 4 * detail); U.uThin.value.set(220 + 480 * detail, 800 + 1200 * detail, .30 + .55 * detail); UL.uAir.value.w = .3 + .7 * detail; dirty = true; }
   setDetail(ctx.detail ?? 1); say(1);
   const loadMs = performance.now() - T0, sum = a => a.reduce((s, l) => s + l.n, 0), tri = (a, k) => a.reduce((s, l, m) => s + l.n * (k < 2 ? geos[m][k].index.count / 3 : 2), 0);
   return { object3D, update, setDetail, uniforms: U,

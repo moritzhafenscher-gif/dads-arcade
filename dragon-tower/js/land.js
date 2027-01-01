@@ -60,14 +60,18 @@ void landSurface(inout vec3 colour) {
   vec3 p = vLand.xyz; vec2 xz = p.xz; float dist = length(vFar);
   vec3 dx = dFdx(vFar), dy = dFdy(vFar); float px = max(length(dx.xz), length(dy.xz)); // metres per pixel
   vec4 L = landLight(xz); float up = sqrt(max(1.0 - dot(L.xy, L.xy), 0.02)); vec2 big = -L.xy / up; float slope = length(big);
+  vec3 wide = landNoise(xz * 0.0137) * 0.6 + landNoise(xz * 0.047) * 0.4; float patchy = wide.x; // -0.6 .. 0.6
+  // far from the path the crowns of the forest are drawn as part of the ground
+  float cover = smoothstep(1.05, 0.72, slope + 0.25 * patchy) * smoothstep(420.0, 250.0, p.y + 200.0 * patchy) * smoothstep(${glf(LAKE_Y + 1)}, ${glf(LAKE_Y + 5)}, p.y), veil = cover * smoothstep(uTrees * 0.3, uTrees, dist), under = 1.0 - 0.45 * cover * smoothstep(90.0, 260.0, dist) * (1.0 - veil);
+  gSun = L.z; gSky = L.w;
+  if (veil > 0.985) { vec2 tilt; float sh; colour = crowns(xz, px, -0.10 * smoothstep(-60.0, 200.0, p.y) + 0.05, tilt, sh); gN = normalize(normalize(vec3(-big.x, 1.0, -big.y)) + vec3(tilt.x, 0.25, tilt.y)); gSky *= sh; gSun *= sh; gRough = 0.95; return; } // nothing of the ground shows here: most of the mountains are this cheap
   // the small bumps of the height function, only where a pixel can show them
   vec2 e = abs(xz - vec2(${glf(CX)}, ${glf(CZ)})); float near = 1.0 - smoothstep(1840.0, 2000.0, max(e.x, e.y)), steep = near * smoothstep(0.62, 1.15, slope); vec2 bump = vec2(0);
   #define SEEN(f) (1.0 - smoothstep(0.12, 0.42, px * f))
   if (px < 0.8) { bump += landNoise(xz * 0.19).yz * 0.0418 * near * SEEN(0.53); if (px < 0.4) bump += landNoise(xz * 0.53).yz * 0.0477 * near * SEEN(1.0); }
   if (steep > 0.0) { if (px < 5.0) bump += steep * SEEN(0.083) * landRidge(xz * 0.083).yz * 0.2158; if (px < 2.0) bump += steep * SEEN(0.21) * landRidge(xz * 0.21 + vec2(7.3, 0)).yz * 0.273; if (px < 0.7) bump += steep * SEEN(0.61) * landRidge(xz * 0.61 + vec2(0, 3.1)).yz * 0.305; if (px < 2.0) bump += steep * SEEN(0.192) * landLedges(xz, vec3(vLand.w, big), SEEN(0.526)).yz; }
-  vec3 N = normalize(vec3(-big.x - bump.x, 1.0, -big.y - bump.y)); gSun = L.z; gSky = L.w; float steepness = length(big + bump * 0.8);
+  vec3 N = normalize(vec3(-big.x - bump.x, 1.0, -big.y - bump.y)); float steepness = length(big + bump * 0.8);
   float far = smoothstep(5.0, 45.0, dist);
-  vec3 wide = landNoise(xz * 0.0137) * 0.6 + landNoise(xz * 0.047) * 0.4; float patchy = wide.x; // -0.6 .. 0.6
   // rock where it is steep: seen from the side that it faces
   float edge = 0.80 + 0.22 * patchy, rocky = smoothstep(edge - 0.16, edge + 0.20, steepness); Ground R, E; R.c = vec3(0.2); vec3 n = N; float rough = 0.95;
   E.c = vec3(0.1); E.h = 0.5; float leaf = 0.0;
@@ -88,8 +92,6 @@ void landSurface(inout vec3 colour) {
     float t = smoothstep(0.25, 0.75, rocky + (R.h - E.h) * 0.45); colour = mix(colour, R.c, t); n = normalize(mix(n, normalize(nr), t)); rough = mix(rough, R.r, t);
   }
   colour *= mix(1.0, clamp(textureGrad(uEarthC, xz * 0.021, dx.xz * 0.021, dy.xz * 0.021).g * 10.0, 0.45, 1.7), 0.75 * far); // hides the repeat, stains of 10 to 50 m
-  // far from the path the crowns of the forest are drawn as part of the ground
-  float cover = smoothstep(1.05, 0.72, slope + 0.25 * patchy) * smoothstep(420.0, 250.0, p.y + 200.0 * patchy) * smoothstep(${glf(LAKE_Y + 1)}, ${glf(LAKE_Y + 5)}, p.y), veil = cover * smoothstep(uTrees * 0.3, uTrees, dist), under = 1.0 - 0.45 * cover * smoothstep(90.0, 260.0, dist) * (1.0 - veil);
   gSun *= under; gSky *= under; // beyond the shadow maps: shade of the real trees
   if (veil > 0.003) { vec2 tilt; float sh; vec3 c = crowns(xz, px, -0.10 * smoothstep(-60.0, 200.0, p.y) + 0.05, tilt, sh); colour = mix(colour, c, veil); n = normalize(mix(n, normalize(N + vec3(tilt.x, 0.25, tilt.y)), veil)); gSky *= mix(1.0, sh, veil); gSun *= mix(1.0, sh, veil); rough = mix(rough, 0.95, veil); }
   float wet = 1.0 - smoothstep(0.2, 2.5, p.y - (${glf(LAKE_Y)})); colour *= 1.0 - 0.45 * wet; rough = mix(rough, 0.45, wet * 0.8);
@@ -132,7 +134,7 @@ export async function createLand(ctx) {
       .replace('#include <map_fragment>', 'landSurface(diffuseColor.rgb);').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz);').replace('#include <lights_fragment_begin>', light);
   };
-  const G = [grid(20), grid(10)], meshes = G.map(g => { const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.receiveShadow = true; m.matrixAutoUpdate = false; return m; });
+  const G = [grid(20), grid(10)], meshes = G.map(g => { const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = 10; return m; });
   const object3D = new THREE.Group(); object3D.name = 'land'; object3D.add(...meshes);
   const lake = makeLake(done, U); object3D.add(lake); await nap();
 
