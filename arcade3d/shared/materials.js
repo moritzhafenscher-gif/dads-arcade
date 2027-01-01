@@ -15,6 +15,7 @@
 //   courses [length, height, joint] in metres: draws bricks or blocks with mortar on a plain wall, each with its own colour. For big faces without real stones.
 //   grain   'x' 'y' 'z' = along which axis wood runs; default: along the longest side of an instance, else x (level).
 //   polish  0..1 feet have smoothed the tops (0 = not a floor; above 0 with `edge` also fills the gaps with earth). scale: 2 = pattern twice as big. side. color: multiplies (lacquer, paint).
+//   seams   true: rust sits along edges and at the ends of a bar instead of in spots. With paint and edge.
 //   paint   true: attribute vec3 aPaint = colour of old paint over steel; chipped on edges, rust below, runs of rust on upright sides. Use with 'metal' and edge.
 //   tread   true: raised lozenges of chequer plate on the tops.
 // Do not clone() the result, call surface() again: equal options share one shader program.
@@ -242,7 +243,12 @@ void sfMain(inout vec3 albedo) {
   float bare = 1.0;
   #ifdef SF_PAINT
   { vec3 a = sfNoise(p * 4.3 + shift.xy * 3.0), b = sfNoise(p * 17.0 + shift.yx), d = sfNoise(p * 61.0); float f3 = 1.0 - smoothstep(0.004, 0.014, fw);
-    float v = a.x * 0.40 + b.x * 0.34 + d.x * 0.16 * f3 + wear * 0.62 + age * 0.55 - 0.66, e = 0.02 + fw * 3.0; bare = smoothstep(-e, e, v); float lip = smoothstep(-0.16, 0.0, v) * (1.0 - bare);
+    float v = a.x * 0.40 + b.x * 0.34 + d.x * 0.16 * f3 + wear * 0.62 + age * 0.55 - 0.66, e = 0.02 + fw * 3.0;
+    #if defined(SF_SEAMS) && defined(SF_EDGE)
+    { vec3 q = vSfH - abs(vSfE); float rimD = max(min(q.x, q.y), min(max(q.x, q.y), q.z)), endD = vSfH.x > vSfH.y && vSfH.x > vSfH.z ? q.x : vSfH.y > vSfH.z ? q.y : q.z; // rust starts where water sits: along edges and at the joints
+      v = a.x * 0.26 + b.x * 0.22 + d.x * 0.15 * f3 + wear * 0.40 + (1.0 - smoothstep(0.0, 0.035, rimD)) * 0.20 + (1.0 - smoothstep(0.02, 0.26, endD)) * 0.30 + age * 0.40 - 0.70; }
+    #endif
+    bare = smoothstep(-e, e, v); float lip = smoothstep(-0.16, 0.0, v) * (1.0 - bare);
     vec3 rust = mix(vec3(0.060, 0.024, 0.012), vec3(0.205, 0.082, 0.030), clamp(0.5 + 0.35 * b.x + 0.4 * d.x * f3 + (h - 0.5) * 0.6, 0.0, 1.0)); rust = mix(rust, vec3(0.30, 0.285, 0.265), smoothstep(0.75, 0.95, wear + 0.2 * d.x) * 0.55);
     float run = W.y > 0.6 ? 0.0 : smoothstep(0.25, 0.85, sfNoise(vec2(dot(P, T) * 21.0 + shift.x * 9.0, P.y * 1.1)).x * 0.7 + a.x * 0.5) * (0.25 + 0.6 * age); // water carries rust down
     vec3 pt = vSfC * (0.90 + 0.14 * big + 0.05 * g) * tint.x; pt = mix(pt, pt * 0.55 + vec3(0.030, 0.021, 0.013), 0.30 * smoothstep(-0.2, 0.7, a.x + big) + 0.25 * up0(W.y)); pt = mix(pt, vec3(0.13, 0.055, 0.024), run * 0.55 + lip * 0.5);
@@ -303,7 +309,7 @@ export function surface(kind, o = {}) {
   const k = K[kind]; if (!k) throw new Error('surface: unknown kind ' + kind);
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, side: o.side ?? THREE.FrontSide }); if (o.color !== undefined) m.color.set(o.color);
   const tint = o.tint || (o.tintGLSL ? 'glsl' : ''), seeded = !!tint, scale = o.scale ?? o.mapScale ?? 1, defs = [];
-  if (o.space === 'object') defs.push('SF_OBJECT'); if (o.bake) defs.push('SF_BAKE'); if (o.edge) defs.push('SF_EDGE'); if (o.courses) defs.push('SF_COURSES'); if (o.paint) defs.push('SF_PAINT'); if (o.tread) defs.push('SF_TREAD'); if (seeded) defs.push('SF_SEED');
+  if (o.space === 'object') defs.push('SF_OBJECT'); if (o.bake) defs.push('SF_BAKE'); if (o.edge) defs.push('SF_EDGE'); if (o.courses) defs.push('SF_COURSES'); if (o.paint) defs.push('SF_PAINT'); if (o.tread) defs.push('SF_TREAD'); if (o.seams) defs.push('SF_SEAMS'); if (seeded) defs.push('SF_SEED');
   if (!seeded && !o.courses) defs.push('SF_HEX');
   const head = defs.map(d => `#define ${d}\n`).join('') + (tint ? `#define SF_TINT ${tint === 'attr' ? 'aTint' : 'surfaceTint()'}\n` : '');
   const u = {

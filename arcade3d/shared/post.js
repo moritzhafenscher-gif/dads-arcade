@@ -51,7 +51,7 @@ export function createPost({ renderer, scene, camera, quality = 11 }) {
     color: { value: null }, depth: { value: null }, halfZ: { value: null }, ao: { value: null }, mist: { value: null }, clear: { value: 0 }, vel: { value: null }, history: { value: null }, current: { value: null }, bloom: { value: null }, noise: { value: noise },
     nearFar: { value: new THREE.Vector2() }, size: { value: new THREE.Vector2() }, halfSize: { value: new THREE.Vector2() }, outSize: { value: new THREE.Vector2() }, jitter: { value: new THREE.Vector2() }, ray: { value: new THREE.Vector4() },
     camWorld: { value: new THREE.Matrix4() }, camPos: { value: new THREE.Vector3() }, back: { value: new THREE.Matrix4() }, frame: { value: 0 }, time: { value: 0 }, aoSteps: { value: 14 }, mistSteps: { value: 34 }, keep: { value: 0 }, step: { value: new THREE.Vector2() },
-    grade: { value: new THREE.Vector4(1, 1, 1, 1) }, exposure: { value: EXPOSURE }, damage: { value: 0 }, fade: { value: 0 }, sharpen: { value: 0.5 }, bloomOn: { value: 1 }, grain: { value: 1 }, edgeAA: { value: 0 }, aoOn: { value: 1 }, mistOn: { value: 1 },
+    grade: { value: new THREE.Vector4(1, 1, 1, 1) }, contrast: { value: 0 }, exposure: { value: EXPOSURE }, damage: { value: 0 }, fade: { value: 0 }, sharpen: { value: 0.5 }, bloomOn: { value: 1 }, grain: { value: 1 }, edgeAA: { value: 0 }, aoOn: { value: 1 }, mistOn: { value: 1 },
   };
   const pick = (...k) => Object.fromEntries(k.map(n => [n, U[n]]));
 
@@ -136,8 +136,8 @@ export function createPost({ renderer, scene, camera, quality = 11 }) {
   const mUp = pass(pick('current', 'step'), /* glsl */`uniform sampler2D current; uniform vec2 step; void main() { vec3 c = vec3(0.0); for (int i = 0; i < 4; i++) c += 0.25 * texture(current, uv0 + (vec2(i & 1, i >> 1) * 2.0 - 1.0) * step).rgb; gl_FragColor = vec4(c * 0.72, 1.0); }`); mUp.blending = THREE.CustomBlending; mUp.blendSrc = mUp.blendDst = THREE.OneFactor; mUp.transparent = true;
 
   // film: sharpening with a limit, bloom, AgX, damage, grain, sRGB
-  const mFilm = pass({ ...pick('current', 'bloom', 'outSize', 'sharpen', 'bloomOn', 'grain', 'frame', 'damage', 'fade', 'edgeAA', 'grade'), toneMappingExposure: U.exposure }, THREE.ShaderChunk.tonemapping_pars_fragment.replace(/#ifndef saturate[\s\S]*?#endif/, '') .replace(/^/, '#define saturate(a) clamp(a, 0.0, 1.0)\n') + /* glsl */`
-    uniform sampler2D current, bloom; uniform vec2 outSize; uniform vec4 grade; uniform float sharpen, bloomOn, grain, frame, damage, fade, edgeAA;
+  const mFilm = pass({ ...pick('current', 'bloom', 'outSize', 'sharpen', 'bloomOn', 'grain', 'frame', 'damage', 'fade', 'edgeAA', 'grade', 'contrast'), toneMappingExposure: U.exposure }, THREE.ShaderChunk.tonemapping_pars_fragment.replace(/#ifndef saturate[\s\S]*?#endif/, '') .replace(/^/, '#define saturate(a) clamp(a, 0.0, 1.0)\n') + /* glsl */`
+    uniform sampler2D current, bloom; uniform vec2 outSize; uniform vec4 grade; uniform float sharpen, bloomOn, grain, frame, damage, fade, edgeAA, contrast;
     vec3 T(vec2 o) { vec3 c = texture(current, uv0 + o / outSize).rgb; return c / (1.0 + max(c.r, max(c.g, c.b))); }
     float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     void main() { vec3 c = T(vec2(0.0)), n = T(vec2(0.0, 1.0)), s = T(vec2(0.0, -1.0)), e = T(vec2(1.0, 0.0)), w = T(vec2(-1.0, 0.0));
@@ -148,6 +148,7 @@ export function createPost({ renderer, scene, camera, quality = 11 }) {
       c /= max(1.0 - max(c.r, max(c.g, c.b)), 0.008); if (bloomOn > 0.5) c += texture(bloom, uv0).rgb * 0.16;
       c = mix(vec3(lum(c)), c, grade.w) * grade.rgb; c = AgXToneMapping(c); vec2 q = uv0 - 0.5; float edge = dot(q * vec2(1.05, 1.0), q); c *= 1.0 - 0.22 * edge;
       c = mix(c, vec3(lum(c)) * vec3(1.0, 0.95, 0.93), damage * 0.5); c *= 1.0 - damage * smoothstep(0.04, 0.42, edge) * 0.85;
+      if (contrast > 0.0) { vec3 k = pow(clamp(c, 0.0, 1.0), vec3(0.4545)); k = mix(k, k * k * (3.0 - 2.0 * k), contrast); c = pow(k, vec3(2.2)); } // deeper shade, clearer light
       float g = hash(gl_FragCoord.xy + fract(frame * 0.6180340) * 517.0) + hash(gl_FragCoord.yx + fract(frame * 0.7548777) * 911.0) - 1.0, l = lum(c);
       c = mix(c * 12.92, 1.055 * pow(max(c, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); c += g * (0.004 + 0.013 * grain * sqrt(l) * (1.0 - 0.7 * l)); gl_FragColor = vec4(c * (1.0 - fade), 1.0); }`);
 
@@ -232,7 +233,7 @@ export function createPost({ renderer, scene, camera, quality = 11 }) {
     renderer.toneMapping = tone; renderer.setClearColor(oldClear, clearA); camera.projectionMatrix.copy(P0); camera.projectionMatrixInverse.copy(P0).invert();
   }
   setQuality(quality);
-  return { render, setSize, setQuality, track, untrack, QUALITY, uniforms: { damage: U.damage, fade: U.fade, grade: U.grade, clear: U.clear, grain: U.grain, sharpen: U.sharpen }, targets: () => T, get quality() { return q; },
+  return { render, setSize, setQuality, track, untrack, QUALITY, uniforms: { damage: U.damage, fade: U.fade, grade: U.grade, contrast: U.contrast, clear: U.clear, grain: U.grain, sharpen: U.sharpen }, targets: () => T, get quality() { return q; },
     cut() { fresh = true; },
     /** false in space: no mist, no ambient shade. far = how far away figures keep their true motion. */
     setAir(on, far = 60) { far2 = far * far; if (on !== air) { air = on; const n = q; q = -1; setQuality(n); fresh = true; } },

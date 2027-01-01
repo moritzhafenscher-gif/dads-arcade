@@ -2,7 +2,7 @@
 import * as W from './level.js';
 import { rng } from '../shared/route.js';
 export const DT = 1 / 120;
-export const LEVELS = [{ name: 'Apprentice', lives: 6, pace: 1.3, speed: .86 }, { name: 'Builder', lives: 4, pace: 1, speed: 1 }, { name: 'Foreman', lives: 3, pace: .78, speed: 1.14 }];
+export const LEVELS = [{ name: 'Apprentice', lives: 6, pace: 1.3, speed: .86 }, { name: 'Builder', lives: 4, pace: 1, speed: 1 }, { name: 'Foreman', lives: 3, pace: .92, speed: 1.07 }];
 export const NONE = { mx: 0, mz: 0, jump: false, hold: false, use: false, hit: false, yaw: 0 };
 const lim = (v, a, b) => v < a ? a : v > b ? b : v, R0 = .47, { RING } = W, RLEN = RING.s1 - RING.s0;
 const inRing = s => s >= RING.s0, wrapS = s => RING.s0 + (((s - RING.s0) % RLEN) + RLEN) % RLEN;
@@ -12,19 +12,36 @@ export const along = (a, b) => { let d = b - a; if (inRing(a) && inRing(b)) { if
 export function createSim({ level = 1, seed = 1, stage = 0 } = {}) {
   const Lv = LEVELS[level], r = rng(seed), F = {}, lp = {};
   const hero = { kind: 'worker', s: 0, t: 0, y: 0, vs: 0, vt: 0, vy: 0, yaw: 0, ground: true, state: 'move', st: 0, hammer: 0, swing: -1, climb: null, x: 0, z: 0, safe: 0, since: 9, buffer: 0, coyote: 0 };
-  const robot = { s: 0, y: 0, x: 0, z: 0, yaw: 0, state: 'throw', st: 0, arm: 0, next: 2, angry: 0 };
-  const sim = { hero, robot, tires: [], bits: [], sparks: [], events: [], gems: W.GEMS.map(g => ({ ...g, got: false })), hammers: W.HAMMERS.map(h => ({ ...h, got: false, back: 0 })), bolts: W.BOLTS.map(b => ({ ...b, got: false })), lives: Lv.lives, Lv, score: 0, time: 0, stage, prize: 0, state: 'play', stateT: 0, check: 0, smashed: 0, jumped: 0, lost: 0 };
+  const robot = { s: 0, y: 0, x: 0, z: 0, yaw: 0, state: 'throw', st: 0, arm: 0, next: 2, angry: 0, v: 0, end: 0, leap: null };
+  const sim = { hero, robot, tires: [], bits: [], sparks: [], events: [], gems: W.GEMS.map(g => ({ ...g, got: false })), hammers: W.HAMMERS.map(h => ({ ...h, got: false, back: 0 })), bolts: W.BOLTS.map(b => ({ ...b, got: false })), lives: Lv.lives, Lv, score: 0, time: 0, stage, prize: 0, state: 'play', stateT: 0, check: 0, smashed: 0, jumped: 0, lost: 0, drops: [], nextDrop: 6, balls: [], chain: 0, chainT: 0, close: 0 };
   let id = 1, lastLane = 0, prizeTick = 0;
   const tell = (type, o = {}) => { sim.events.push({ type, x: hero.x, y: hero.y, z: hero.z, ...o }); };
   const place = a => { W.at(a.s, a.t, F); a.x = F.x; a.z = F.z; return F; };
   const points = (n, a = hero) => { sim.score += n; tell('points', { n, x: a.x, y: (a.y || 0) + 1, z: a.z }); };
 
+  /** Brave things in a row are worth more: two within four seconds double, five times at most. */
+  const stunt = (n, a = hero, word = '') => { sim.chain = sim.chainT > 0 ? Math.min(5, sim.chain + 1) : 1; sim.chainT = 4; sim.score += n * sim.chain; tell('points', { n: n * sim.chain, word, chain: sim.chain, x: a.x, y: (a.y || 0) + 1, z: a.z }); };
+  const near = (n, a, word) => { sim.close++; stunt(n, a, word); tell('close', { x: a.x, y: a.y, z: a.z }); };
+  const AHEAD = 25, LEAD = 5.2;
+
   function seat(k) { // the robot goes to the end of stage k
-    const st = W.STAGES[k]; if (st.ring) { robot.s = RING.s0; robot.x = robot.z = 0; robot.y = W.TOP; robot.ring = true; robot.yaw = 0; } else { robot.ring = false; robot.out = 0; robot.s = st.s1 - W.ARC * .42; W.at(robot.s, 0, F); robot.x = F.x; robot.z = F.z; robot.y = F.y; robot.yaw = F.heading + Math.PI - .35; }
+    const st = W.STAGES[k]; { robot.ring = false; robot.out = 0; robot.end = st.s1 - W.ARC * .42; robot.s = goal(); robot.v = 0; robot.leap = null; stand(); }
+  }
+  /** Where he wants to be: always a little ahead of the builder, never over a hole; at the top of his site he stays. */
+  function goal() { let s = Math.min(robot.end, hero.s + AHEAD); const g = W.sideAt(s).gap; if (g && s > g.s0 - 1.6 && s < g.s1 + 1.6) s = g.s1 + 1.7; return s; }
+  const stand = () => { W.at(robot.s, 0, F); robot.x = F.x; robot.z = F.z; robot.y = F.y; robot.yaw = F.heading + Math.PI - .2; };
+  function leapTo(s, secs, high) { robot.leap = { a: robot.s, b: s, u: 0, secs, high, x: robot.x, y: robot.y, z: robot.z }; robot.v = 0; tell('leap', { x: robot.x, y: robot.y, z: robot.z }); }
+  function stepRobot(dt) {
+    if (robot.ring) return; const l = robot.leap;
+    if (l) { l.u = Math.min(1, l.u + dt / l.secs); const u = l.u, e = u * u * (3 - 2 * u), far = Math.abs(l.b - l.a) > 15; robot.s = l.b; if (l.ring) { F.x = F.z = 0; F.y = W.TOP; } else W.at(far ? l.b : l.a + (l.b - l.a) * u, far ? 3.6 * Math.sin(u * Math.PI) : 0, F); if (far || l.ring) { robot.x = l.x + (F.x - l.x) * e; robot.z = l.z + (F.z - l.z) * e; } else { robot.x = F.x; robot.z = F.z; } robot.y = l.y + ((l.ring ? W.TOP : W.rampY(l.b)) - l.y) * e + l.high * 4 * u * (1 - u); if (u >= 1) { robot.leap = null; robot.ring = !!l.ring; if (!l.ring) stand(); tell('stomp', { x: robot.x, y: robot.y, z: robot.z }); robot.next = Math.max(robot.next, .8); } return; }
+    const st = W.STAGES[sim.stage]; if (st.ring && hero.s > RING.s0 - 17) { leapTo(RING.s0, 1.5, 4); robot.leap.ring = true; return; }
+    const g = goal(), d = g - robot.s; if (Math.abs(d) > 32) { leapTo(g, 1.6, 2.5); return; }
+    robot.v += (lim(d * 1.4, -6, 8.4) - robot.v) * Math.min(1, dt * 3); let s = robot.s + robot.v * dt; const q = W.sideAt(s).gap; if (q && s > q.s0 - 1.4 && s < q.s1 + 1.4) { const to = robot.v > 0 ? q.s1 + 1.6 : q.s0 - 1.6; leapTo(to, .5 + Math.abs(to - robot.s) / 13, 1.6); return; }
+    robot.s = Math.min(robot.end, s); stand();
   }
   function startStage(k, first) {
-    const st = W.STAGES[k]; sim.stage = k; sim.prize = st.prize; prizeTick = 0; sim.tires.length = 0; sim.sparks = W.SPARKS.filter(q => q.stage === k).map(q => ({ ...q, s: (q.a + q.b) / 2, dir: 1, t: 0, near: false })); sim.check = st.s0 + 1.5; robot.next = 2.2; robot.state = 'throw'; robot.st = 0;
-    if (first) { spawn(sim.check); seat(k); } tell('stage', { stage: k });
+    const st = W.STAGES[k]; sim.stage = k; sim.prize = st.prize; prizeTick = 0; sim.tires.length = 0; sim.sparks = W.SPARKS.filter(q => q.stage === k).map(q => ({ ...q, s: (q.a + q.b) / 2, dir: 1, t: 0, near: false })); sim.check = st.s0 + 1.5; robot.next = 1.1; robot.state = 'throw'; robot.st = 0; sim.drops.length = 0; sim.nextDrop = st.drop * .7; sim.balls = W.BALLS.filter(b => b.stage === k).map(b => ({ ...b, t: 0, y: 0, was: 9 }));
+    if (first) spawn(sim.check); seat(k); roll({ s: hero.s + 19, t: 0, y: W.rampY(hero.s + 19), v: st.speed * Lv.speed }); tell('stage', { stage: k });
   }
   function spawn(s) { Object.assign(hero, { s, t: 0, vs: 0, vt: 0, vy: 0, ground: true, state: 'move', st: 0, hammer: 0, swing: -1, climb: null, safe: 2, buffer: 0 }); hero.y = W.rampY(s); hero.yaw = place(hero).heading; hero.px = undefined; }
 
@@ -63,7 +80,8 @@ export function createSim({ level = 1, seed = 1, stage = 0 } = {}) {
       if (hero.state === 'down' || sim.state !== 'play') continue; const ds = along(a.s, hero.s), dtt = hero.t - a.t, dy = hero.y - a.y;
       if (hero.climb) { if (Math.abs(ds) < .5 && a.t < -.95 && dy > -1.7 && dy < .9) kill('tire', F.fx * a.dir, F.fz * a.dir); continue; }
       if (Math.abs(ds) < .5 && Math.abs(dtt) < .46 && dy < a.r * 1.55 && dy > -1.72) { kill('tire', F.fx * a.dir * a.v / 6, F.fz * a.dir * a.v / 6); continue; }
-      if (!a.over && Math.abs(ds) < .3 && Math.abs(dtt) < .75 && dy >= a.r * 1.5 && dy < 3 && !hero.ground) { a.over = true; sim.jumped++; points(100); tell('over'); }
+      if (!a.over && Math.abs(ds) < .3 && Math.abs(dtt) < .75 && dy >= a.r * 1.5 && dy < 3 && !hero.ground) { a.over = true; sim.jumped++; stunt(100); tell('over'); }
+      else if (!a.over && Math.abs(ds) < .3 && Math.abs(dtt) < .98 && Math.abs(dy) < 1) { a.over = true; near(40, a, 'Close'); }
     }
     for (let i = sim.tires.length - 1; i >= 0; i--) if (sim.tires[i].gone) sim.tires.splice(i, 1);
   }
@@ -73,6 +91,15 @@ export function createSim({ level = 1, seed = 1, stage = 0 } = {}) {
       const ds = hero.s - a.s, dy = hero.y - F.y; if (hero.state === 'down') continue; if (Math.abs(ds) < .42 && Math.abs(hero.t - a.t) < .5 && dy > -1.5 && dy < .62) kill('spark', F.fx * a.dir, F.fz * a.dir);
       if (Math.abs(ds) < .3 && dy > .62 && Math.abs(hero.t - a.t) < .8) { if (!a.near) { a.near = true; points(150); } } else if (Math.abs(ds) > 2) a.near = false;
     }
+  }
+  function stepLoads(dt) { // wrecking balls across the way, and loads that come loose above
+    sim.chainT = Math.max(0, sim.chainT - dt);
+    for (const b of sim.balls) { W.ballAt(b, sim.time, b); W.at(b.s, b.t, F); b.x = F.x; b.z = F.z; b.h = W.rampY(b.s) + b.y; const ds = along(b.s, hero.s), dt_ = hero.t - b.t, dy = hero.y - W.rampY(b.s);
+      if (hero.state !== 'down' && !hero.climb && sim.state === 'play') { const v = Math.cos(sim.time / b.secs * 2 * Math.PI + b.ph) > 0 ? 1 : -1; if (Math.abs(ds) < .66 && Math.abs(dt_) < .72 && dy > -1 && dy < 1.25) kill('ball', F.rx * v * 2.1, F.rz * v * 2.1); else if (b.was * ds < 0 && Math.abs(ds) < .5 && Math.abs(dt_) < 1.5) near(120, { x: hero.x, y: hero.y, z: hero.z }, 'Close'); } if (b.t * (b.old || 0) < 0 && Math.abs(ds) < 14) tell('whoosh', { x: b.x, y: b.h, z: b.z }); b.old = b.t; b.was = ds; }
+    const st = W.STAGES[sim.stage]; if (sim.state === 'play' && !sim.ring && hero.state !== 'down' && !hero.climb && (sim.nextDrop -= dt) < 0) { const s = hero.s + Math.max(0, hero.vs) * 1.72, c = st.s1 - 7; if (W.solid(s) && W.solid(s + 1) && W.solid(s - 1) && s < c && !sim.balls.some(b => Math.abs(b.s - s) < 3)) { sim.nextDrop = st.drop * Lv.pace * (.7 + r() * .6); const d = { id: id++, s, t: lim(hero.t + (r() - .5) * .8, -1, 1), age: 0, state: 'warn', vy: 0, kind: Math.floor(r() * 3) }; W.at(s, d.t, F); d.x = F.x; d.z = F.z; d.y = F.y + Math.min(6.3, W.over(s) - .35); d.yaw = F.heading; sim.drops.push(d); tell('creak', { x: d.x, y: d.y, z: d.z }); } else sim.nextDrop = .4; }
+    for (const d of sim.drops) { d.age += dt; if (d.state === 'warn') { if (d.age > .8) d.state = 'fall'; continue; } if (d.state === 'down') continue; d.vy -= W.G * dt; d.y += d.vy * dt; const ds = hero.s - d.s, dtt = hero.t - d.t;
+      if (hero.state !== 'down' && Math.abs(ds) < .78 && Math.abs(dtt) < .8 && d.y - hero.y < 1.75 && d.y > hero.y) kill('load', F.fx * .2, F.fz * .2); const y = W.rampY(d.s); if (d.y <= y) { d.y = y; d.state = 'down'; d.age = 0; tell('crash', { x: d.x, y, z: d.z, kind: d.kind }); if (hero.state !== 'down' && Math.abs(ds) < 2.1) near(150, hero, 'Close'); } }
+    for (let i = sim.drops.length - 1; i >= 0; i--) if (sim.drops[i].state === 'down' && sim.drops[i].age > 9) sim.drops.splice(i, 1);
   }
   function swing() {
     hero.swing = 0; tell('swing');
@@ -109,27 +136,28 @@ export function createSim({ level = 1, seed = 1, stage = 0 } = {}) {
     if (sim.ring) for (const m of sim.bolts) if (!m.got && Math.abs(along(m.s, h.s)) < .75 && Math.abs(m.t - h.t) < .85) { m.got = true; points(500); const left = sim.bolts.filter(b => !b.got).length; robot.angry = 1 - left / 8; sim.check = h.s; tell('bolt', { left }); if (!left) { sim.state = 'won'; sim.stateT = 0; sim.tires.forEach(a => { a.life = 0; }); const bonus = sim.prize; sim.score += bonus; robot.state = 'fall'; robot.st = 0; tell('victory', { bonus }); } }
     if (h.hammer > 0) {
       h.hammer -= dt; if (h.hammer <= 0) tell('hammer gone'); if (I.hit && h.swing < 0) swing();
-      if (h.swing >= 0) { h.swing += dt; if (h.swing > .16 && h.swing < .3) { const fx = -Math.sin(h.yaw), fz = -Math.cos(h.yaw); for (const a of sim.tires) if (!a.free && !a.gone && Math.abs(a.y - h.y) < 1.3) { const dx = a.x - h.x, dz = a.z - h.z, d = Math.hypot(dx, dz); if (d < 2.5 && (d < .8 || (dx * fx + dz * fz) / d > .25)) { a.gone = true; sim.smashed++; points(300, a); tell('smash', { x: a.x, y: a.y + .45, z: a.z, vx: fx, vz: fz }); } } } if (h.swing > .5) h.swing = -1; }
+      if (h.swing >= 0) { h.swing += dt; if (h.swing > .16 && h.swing < .3) { const fx = -Math.sin(h.yaw), fz = -Math.cos(h.yaw); for (const a of sim.tires) if (!a.free && !a.gone && Math.abs(a.y - h.y) < 1.3) { const dx = a.x - h.x, dz = a.z - h.z, d = Math.hypot(dx, dz); if (d < 2.5 && (d < .8 || (dx * fx + dz * fz) / d > .25)) { a.gone = true; sim.smashed++; stunt(300, a); tell('smash', { x: a.x, y: a.y + .45, z: a.z, vx: fx, vz: fz }); } } } if (h.swing > .5) h.swing = -1; }
     }
     // laps are resting places; the end of the stage
     if (h.ground && !h.on && h.safe <= 0) { const c = Math.floor((h.s - W.L) / W.SIDE); if (h.s - c * W.SIDE > W.L + .5 && h.s - c * W.SIDE < W.SIDE && c * W.SIDE + W.L + 1.5 > sim.check && !sim.ring) { const i = c + 1 - W.STAGES[sim.stage].i0; if (i % 2 === 0 && i < W.STAGES[sim.stage].sides.length) { sim.check = c * W.SIDE + W.L + 1.8; tell('check'); } } }
     const S = W.STAGES[sim.stage]; if (S.ring) { if (!sim.ring && h.s > RING.s0 + .6) { sim.ring = true; sim.tires.length = 0; robot.next = 3; sim.check = RING.s0 + 2; tell('ring'); } }
-    else if (h.ground && h.s > robot.s - 5.2) { sim.state = 'up'; sim.stateT = 0; const bonus = Math.round(sim.prize / 10) * 10; sim.score += bonus; robot.state = 'hoist'; robot.st = 0; robot.y0 = robot.y; sim.tires.length = 0; tell('clear', { bonus, stage: sim.stage }); }
+    else if (h.ground && h.s > robot.end - LEAD) { sim.state = 'up'; sim.stateT = 0; const bonus = Math.round(sim.prize / 10) * 10; sim.score += bonus; robot.state = 'hoist'; robot.st = 0; robot.y0 = robot.y; sim.tires.length = 0; tell('clear', { bonus, stage: sim.stage }); }
   }
   sim.step = (I = NONE) => {
     const dt = DT; sim.time += dt; sim.stateT += dt; robot.st += dt; robot.arm = Math.max(0, robot.arm - dt * 1.6); W.lift; if (hero.on?.lift) W.lift(hero.on, sim.time, lp);
-    stepHero(dt, I); stepTires(dt); stepSparks(dt);
+    stepHero(dt, I); stepLoads(dt); stepTires(dt); stepSparks(dt);
     if (sim.state === 'play') {
+      stepRobot(dt);
       if (hero.state !== 'down' && sim.time > 1) { prizeTick += dt; if (prizeTick > .5) { prizeTick -= .5; sim.prize = Math.max(0, sim.prize - 25); if (sim.prize === 1000) tell('hurry'); if (!sim.prize) { sim.prize = 1500; kill('time'); } } }
-      const near = robot.ring && !sim.ring; if ((robot.next -= dt) < 0) { const st = W.STAGES[sim.stage]; if (near) { // on the way up to the ring he still rolls them down the ramps
+      const below = robot.ring && !sim.ring; if ((robot.next -= dt) < 0 && !robot.leap) { const st = W.STAGES[sim.stage]; if (below) { // on the way up to the ring he still rolls them down the ramps
           roll({ s: RING.s0 - 1, t: [-.95, 0, .95][Math.floor(r() * 3)], y: W.TOP + 1, v: st.speed * Lv.speed }); tell('throw', { x: robot.x, y: robot.y, z: robot.z }); } else if (hero.state !== 'down' || r() < .5) throwTire();
         robot.next = st.pace * Lv.pace * (.75 + r() * .5) * (robot.ring && sim.ring ? 1 - .3 * robot.angry : 1); }
       if (!robot.ring) { /* he watches */ } else if (sim.ring) { const w = Math.atan2(-hero.x, -hero.z); let d = w - robot.yaw; d -= 2 * Math.PI * Math.round(d / 2 / Math.PI); robot.yaw += d * Math.min(1, dt * 2.5); }
-    } else if (sim.state === 'up') { const u = robot.st, o = lim((u - .35) / 1.15, 0, 1); robot.out = o * o * (3 - 2 * o); W.at(robot.s, 5.6 * robot.out, F); robot.x = F.x; robot.z = F.z; robot.y = robot.y0 + .9 * Math.sin(Math.min(1, u / .5) * Math.PI / 2) + (u > 1.1 ? Math.min(40, 5 * (u - 1.1) ** 2) : 0); if (sim.stateT > 3.6) { sim.state = 'play'; const k = sim.stage + 1; hero.s = Math.max(hero.s, W.STAGES[k].s0 + 1.2); hero.t = 0; hero.y = W.rampY(hero.s); place(hero); startStage(k); seat(k); hero.safe = 1.5; } }
+    } else if (sim.state === 'up') { const u = robot.st, o = lim((u - .35) / 1.15, 0, 1); robot.out = o * o * (3 - 2 * o); W.at(robot.s, 5.6 * robot.out, F); robot.x = F.x; robot.z = F.z; robot.y = robot.y0 + .9 * Math.sin(Math.min(1, u / .5) * Math.PI / 2) + (u > 1.1 ? Math.min(40, 5 * (u - 1.1) ** 2) : 0); if (sim.stateT > 3.6) { sim.state = 'play'; const k = sim.stage + 1; hero.s = Math.max(hero.s, W.STAGES[k].s0 + 1.2); hero.t = 0; hero.y = W.rampY(hero.s); place(hero); startStage(k); hero.safe = 1.5; } }
     else if (sim.state === 'won') { robot.y = W.TOP - 7.5 * Math.max(0, robot.st - 1.1) ** 2; }
     return sim;
   };
   /** After the last life: the same stage again with new lives and no points. */
-  sim.again = () => { sim.lives = Lv.lives; sim.score = 0; sim.state = 'play'; sim.ring = false; for (const g of sim.gems) if (g.stage === sim.stage) g.got = false; for (const b of sim.bolts) b.got = false; robot.angry = 0; startStage(sim.stage, true); };
+  sim.again = () => { sim.lives = Lv.lives; sim.score = 0; sim.state = 'play'; sim.ring = false; for (const g of sim.gems) if (g.stage === sim.stage) g.got = false; for (const b of sim.bolts) b.got = false; robot.angry = 0; robot.ring = false; startStage(sim.stage, true); };
   startStage(stage, true); return sim;
 }
